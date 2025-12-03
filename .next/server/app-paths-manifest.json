@@ -1,0 +1,7 @@
+{
+  "/tools/cost-of-living-calculator/page": "app/tools/cost-of-living-calculator/page.js",
+  "/tools/danish-net-salary-calculator/page": "app/tools/danish-net-salary-calculator/page.js",
+  "/tools/page": "app/tools/page.js",
+  "/icon.svg/route": "app/icon.svg/route.js",
+  "/page": "app/page.js"
+}

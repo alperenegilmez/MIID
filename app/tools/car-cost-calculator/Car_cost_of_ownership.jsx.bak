@@ -1,0 +1,1179 @@
+// Paste your Car Cost of Ownership calculator code here
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { Calculator, Car, PiggyBank, TrendingDown, Info, AlertCircle, CheckCircle2, XCircle, ArrowRight, RefreshCcw, Globe, Zap, Fuel, Battery, Printer, Download } from 'lucide-react';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer, BarChart, Bar, ReferenceDot, ReferenceLine, Label } from 'recharts';
+
+// --- Translations ---
+const TRANSLATIONS = {
+    en: {
+        title: "Buy or Lease?",
+        subtitle: "Calculate the true Total Cost of Ownership (TCO) for a car in Denmark.",
+        print_btn: "Download / Print PDF",
+        segments: {
+            small: "Micro / Small",
+            medium: "Medium / Family",
+            premium: "Premium / Large SUV"
+        },
+        powertrain: {
+            label: "Powertrain",
+            ev: "Electric (EV)",
+            hybrid: "Hybrid (PHEV)",
+            ice: "Petrol / Diesel"
+        },
+        common: {
+            basis: "Basic Assumptions",
+            period: "Ownership Period",
+            months: "months",
+            driving: "Driving per year",
+            unit_months: "mo.",
+            unit_km: "km"
+        },
+        buy: {
+            title: "Buying",
+            price: "Car Price",
+            downpayment: "Down Payment",
+            interest: "Loan Interest (APR)",
+            term: "Loan Term",
+            dep_year1: "Depreciation 1st Year",
+            dep_sub: "Depreciation Subsequent",
+            expenses: "Running Costs (Buy)",
+            insurance: "Insurance (monthly)",
+            service: "Service/Tires (monthly)",
+            tax: "Green Tax (half-yearly)"
+        },
+        lease: {
+            title: "Leasing",
+            monthly: "Monthly Fee",
+            downpayment: "Down Payment",
+            expenses: "Running Costs (Leasing)",
+            insurance: "Insurance (monthly)",
+            service: "Service/Tires (monthly)",
+            tax: "Green Tax (half-yearly)"
+        },
+        results: {
+            cheapest: "It is cheapest to",
+            buy_verb: "BUY",
+            lease_verb: "LEASE",
+            save_text: "Over",
+            save_amount: "you save approx.",
+            total_cost: "total cost",
+            monthly_tco: "Monthly Real Cost (TCO)",
+            buy_label: "Buy",
+            lease_label: "Lease",
+            details: "Detailed Comparison",
+            one_time: "One-time Costs",
+            liquidity: "Liquidity (Cash Flow)",
+            liquidity_desc: "*Liquidity is what actually leaves your bank account. For buying, a large part is savings (amortization).",
+            liquidity_effect: "Liquidity effect per month",
+            hidden: "The Hidden Numbers (Total Economy)",
+            depreciation: "Depreciation (est.)",
+            interest: "Interest Cost",
+            lease_total: "Total Lease Fees",
+            opportunity: "Opportunity Cost",
+            tco_total: "TOTAL COST (TCO)",
+            resale: "Resale Value",
+            debt: "Remaining Debt",
+            equity: "Equity at sale",
+            equity_sub: "(Paid out to you)",
+            chart_cost: "Cost Breakdown",
+            chart_equity: "Equity Development",
+            chart_equity_desc: "When buying, you own an asset. After",
+            equity_value: "Car Value",
+            equity_debt: "Bank Debt",
+            equity_net: "Net Cash (Equity)",
+            equity_note: "This is the amount you receive (or must pay) when selling, assuming depreciation holds.",
+            breakeven_title: "Breakeven Analysis (Cumulative TCO)",
+            breakeven_desc: "This chart shows the Total Cost accumulated over time. The dot marks the breakeven point.",
+            chart_month: "Month",
+            chart_cost_axis: "Cost (DKK)",
+            breakeven_point: "Breakeven"
+        },
+        advice: {
+            title: "Analysis & Recommendation",
+            risk: "Risk Assessment",
+            conclusion: "Conclusion",
+            reasons: {
+                ev_lease: "Because electric vehicle prices are currently volatile, leasing protects you from potentially high depreciation risks.",
+                ev_buy: "The low green tax and lower running costs of EVs make buying attractive if you keep the car long enough to offset the depreciation.",
+                ice_lease: "The high taxation on petrol/diesel cars can sometimes make leasing competitive for shorter periods.",
+                ice_buy: "Internal combustion engine cars have stable depreciation curves. Owning the asset is often cheaper in the long run than paying a premium for a lease.",
+                hybrid: "Hybrids sit in the middle ground. The choice often depends heavily on the specific lease offer vs. the purchase price."
+            }
+        },
+        tooltips: {
+            apr: "Annual Percentage Rate. Typically 4-6% for secured loans.",
+            dep_new: "Typically 20-30% for new cars.",
+            dep_old: "Typically 10-15% per year.",
+            lease_ins: "Often included or special price.",
+            lease_service: "Set to 0 if included in lease agreement."
+        },
+        dynamic_tooltips: {
+            ev_tax: "Electric vehicles currently have minimal Green Owner Tax in Denmark (approx. 390-420 DKK/half-year).",
+            ice_tax: "Petrol/Diesel cars face increasing Green Taxes in 2025/2026 due to environmental reforms.",
+            ev_dep: "EVs currently see higher depreciation volatility due to price cuts (Tesla etc.) and tech evolution.",
+            ice_dep: "ICE cars have more stable but slowly declining residual values as the market shifts to electric."
+        },
+        chart_keys: {
+            depreciation: "Depreciation",
+            interest: "Interest",
+            lease_fee: "Lease Fee",
+            start: "Start cost",
+            running: "Running/Misc"
+        }
+    },
+    da: {
+        title: "Køb eller Leasing?",
+        subtitle: "Beregn de reelle omkostninger (TCO) ved at eje bil i Danmark.",
+        print_btn: "Download / Print PDF",
+        segments: {
+            small: "Mikro / Lille",
+            medium: "Mellem / Familie",
+            premium: "Premium / Stor SUV"
+        },
+        powertrain: {
+            label: "Drivmiddel",
+            ev: "El (EV)",
+            hybrid: "Hybrid (PHEV)",
+            ice: "Benzin / Diesel"
+        },
+        common: {
+            basis: "Basis Forudsætninger",
+            period: "Ejerperiode",
+            months: "måneder",
+            driving: "Kørsel pr. år",
+            unit_months: "md.",
+            unit_km: "km"
+        },
+        buy: {
+            title: "Ved Køb",
+            price: "Bilens Pris",
+            downpayment: "Udbetaling",
+            interest: "Lånerente (ÅOP)",
+            term: "Løbetid lån",
+            dep_year1: "Værditab 1. år",
+            dep_sub: "Værditab efterfølgende",
+            expenses: "Løbende udgifter (Køb)",
+            insurance: "Forsikring (md.)",
+            service: "Service/Dæk (md.)",
+            tax: "Grøn Ejerafgift (halvår)"
+        },
+        lease: {
+            title: "Ved Leasing",
+            monthly: "Månedlig Ydelse",
+            downpayment: "Førstegangsydelse",
+            expenses: "Løbende udgifter (Leasing)",
+            insurance: "Forsikring (md.)",
+            service: "Service/Dæk (md.)",
+            tax: "Grøn Ejerafgift (halvår)"
+        },
+        results: {
+            cheapest: "Det er billigst at",
+            buy_verb: "KØBE",
+            lease_verb: "LEASE",
+            save_text: "Over",
+            save_amount: "sparer du ca.",
+            total_cost: "(totalomkostninger)",
+            monthly_tco: "Månedlig Reel Pris (TCO)",
+            buy_label: "Køb",
+            lease_label: "Leasing",
+            details: "Detaljeret Sammenligning",
+            one_time: "Engangsudgifter",
+            liquidity: "Likviditet (Hvad skal betales hver måned?)",
+            liquidity_desc: "*Likviditet er det beløb der faktisk trækkes fra kontoen. Ved køb er en stor del af dette opsparing (afdrag).",
+            liquidity_effect: "Likviditetseffekt pr. md.",
+            hidden: "De Skjulte Tal (Totaløkonomi)",
+            depreciation: "Værditab (estimeret)",
+            interest: "Renteomkostninger",
+            lease_total: "Leasingydelser i alt",
+            opportunity: "Alternativomkostning (Investering)",
+            tco_total: "TOTAL OMKOSTNING (TCO)",
+            resale: "Restværdi bil",
+            debt: "Restgæld lån",
+            equity: "Friværdi ved salg",
+            equity_sub: "(Tilbagebetales til dig)",
+            chart_cost: "Omkostninger fordelt",
+            chart_equity: "Friværdi udvikling",
+            chart_equity_desc: "Ved køb ejer du et aktiv. Efter",
+            equity_value: "Bilens Værdi",
+            equity_debt: "Gæld til banken",
+            equity_net: "Netto hånden (Friværdi)",
+            equity_note: "Dette beløb får du udbetalt (eller skal betale) når du sælger bilen, forudsat at afskrivningen holder.",
+            breakeven_title: "Breakeven Analyse (Akkumuleret TCO)",
+            breakeven_desc: "Grafen viser de samlede omkostninger over tid. Prikken markerer hvor det skifter (breakeven).",
+            chart_month: "Måned",
+            chart_cost_axis: "Omk. (kr)",
+            breakeven_point: "Skæringspunkt"
+        },
+        advice: {
+            title: "Analyse & Anbefaling",
+            risk: "Risikovurdering",
+            conclusion: "Konklusion",
+            reasons: {
+                ev_lease: "Da priserne på elbiler svinger meget for tiden, beskytter leasing dig mod risikoen for store, uventede værditab.",
+                ev_buy: "Den lave grønne ejerafgift og de lavere driftsomkostninger gør køb attraktivt, hvis du beholder bilen længe nok til at udligne værditabet.",
+                ice_lease: "Den høje beskatning og stigende ejerafgifter på benzin/dieselbiler kan i visse tilfælde gøre leasing konkurrencedygtigt i kortere perioder.",
+                ice_buy: "Konventionelle biler har mere stabile afskrivninger. I længden er ejerskab ofte billigst, da du undgår at betale leasing-selskabets avance.",
+                hybrid: "Hybrider ligger midt imellem. Valget afhænger ofte meget af det specifikke leasingtilbud kontra købsprisen."
+            }
+        },
+        tooltips: {
+            apr: "Årlige Omkostninger i Procent. Typisk 4-6% for sikrede lån.",
+            dep_new: "Typisk 20-30% for nye biler.",
+            dep_old: "Typisk 10-15% pr. år.",
+            lease_ins: "Ofte inkluderet eller speciel pris.",
+            lease_service: "Sæt til 0 hvis inkluderet i leasingaftalen."
+        },
+        dynamic_tooltips: {
+            ev_tax: "Elbiler har pt. minimal grøn ejerafgift i Danmark (ca. 390-420 kr. halvårligt).",
+            ice_tax: "Benzin/Diesel biler stiger i grøn ejerafgift i 2025/2026 grundet miljøreformer.",
+            ev_dep: "Elbiler oplever større usikkerhed i værditab grundet priskrige (Tesla mv.) og teknologisk udvikling.",
+            ice_dep: "Traditionelle biler har mere stabilt men langsomt faldende restværdier, da markedet skifter til el."
+        },
+        chart_keys: {
+            depreciation: "Værditab",
+            interest: "Renter",
+            lease_fee: "Ydelse",
+            start: "Start",
+            running: "Drift"
+        }
+    },
+    tr: {
+        title: "Satın Almak mı, Kiralamak mı?",
+        subtitle: "Danimarka'da araç sahibi olmanın gerçek maliyetini (TCO) hesaplayın.",
+        print_btn: "PDF İndir / Yazdır",
+        segments: {
+            small: "Mikro / Küçük",
+            medium: "Orta / Aile",
+            premium: "Premium / Büyük SUV"
+        },
+        powertrain: {
+            label: "Motor Tipi",
+            ev: "Elektrik (EV)",
+            hybrid: "Hibrit (PHEV)",
+            ice: "Benzin / Dizel"
+        },
+        common: {
+            basis: "Temel Varsayımlar",
+            period: "Sahiplik Süresi",
+            months: "ay",
+            driving: "Yıllık sürüş",
+            unit_months: "ay",
+            unit_km: "km"
+        },
+        buy: {
+            title: "Satın Alma",
+            price: "Araç Fiyatı",
+            downpayment: "Peşinat",
+            interest: "Kredi Faizi (Yıllık)",
+            term: "Kredi Vadesi",
+            dep_year1: "1. Yıl Değer Kaybı",
+            dep_sub: "Sonraki Değer Kaybı",
+            expenses: "İşletme Giderleri (Satın Alma)",
+            insurance: "Sigorta (aylık)",
+            service: "Servis/Lastik (aylık)",
+            tax: "Yeşil Vergi (6 aylık)"
+        },
+        lease: {
+            title: "Kiralama (Leasing)",
+            monthly: "Aylık Ücret",
+            downpayment: "İlk Ödeme",
+            expenses: "İşletme Giderleri (Kiralama)",
+            insurance: "Sigorta (aylık)",
+            service: "Servis/Lastik (aylık)",
+            tax: "Yeşil Vergi (6 aylık)"
+        },
+        results: {
+            cheapest: "En ucuz seçenek:",
+            buy_verb: "SATIN ALMAK",
+            lease_verb: "KİRALAMAK",
+            save_text: "Süre boyunca",
+            save_amount: "yaklaşık kazancınız:",
+            total_cost: "toplam maliyet",
+            monthly_tco: "Aylık Gerçek Maliyet (TCO)",
+            buy_label: "Satın Al",
+            lease_label: "Kirala",
+            details: "Detaylı Karşılaştırma",
+            one_time: "Tek Seferlik Giderler",
+            liquidity: "Nakit Akışı (Her ay ödenen)",
+            liquidity_desc: "*Nakit akışı banka hesabınızdan çıkan tutardır. Satın almada bunun büyük kısmı tasarruftur (kredi geri ödemesi).",
+            liquidity_effect: "Aylık nakit etkisi",
+            hidden: "Gizli Rakamlar (Toplam Ekonomi)",
+            depreciation: "Değer Kaybı (tahmini)",
+            interest: "Faiz Maliyeti",
+            lease_total: "Toplam Kira Ödemeleri",
+            opportunity: "Fırsat Maliyeti",
+            tco_total: "TOPLAM MALİYET (TCO)",
+            resale: "İkinci El Değeri",
+            debt: "Kalan Borç",
+            equity: "Satışta Özkaynak",
+            equity_sub: "(Size geri ödenen)",
+            chart_cost: "Maliyet Dağılımı",
+            chart_equity: "Özkaynak Gelişimi",
+            chart_equity_desc: "Satın aldığınızda bir varlığa sahip olursunuz. Şu süre sonunda:",
+            equity_value: "Araç Değeri",
+            equity_debt: "Banka Borcu",
+            equity_net: "Net Nakit (Özkaynak)",
+            equity_note: "Değer kaybı tahmini tutarsa, aracı sattığınızda elinize geçecek (veya ödeyeceğiniz) tutar budur.",
+            breakeven_title: "Başabaş Noktası Analizi (TCO)",
+            breakeven_desc: "Bu grafik, zaman içinde biriken Toplam Maliyeti gösterir. Nokta başabaş noktasını işaretler.",
+            chart_month: "Ay",
+            chart_cost_axis: "Maliyet",
+            breakeven_point: "Başabaş"
+        },
+        advice: {
+            title: "Analiz ve Tavsiye",
+            risk: "Risk Değerlendirmesi",
+            conclusion: "Sonuç",
+            reasons: {
+                ev_lease: "Elektrikli araç fiyatları şu anda değişken olduğundan, kiralama sizi potansiyel yüksek değer kaybı risklerinden korur.",
+                ev_buy: "Düşük vergi ve işletme maliyetleri, aracı değer kaybını dengeleyecek kadar uzun süre tutarsanız satın almayı cazip kılar.",
+                ice_lease: "Benzinli/dizel araçlardaki yüksek vergiler, bazen kısa dönemler için kiralamayı rekabetçi hale getirebilir.",
+                ice_buy: "İçten yanmalı motorlu araçların değer kaybı daha istikrarlıdır. Genellikle uzun vadede satın almak, kira primi ödemekten daha ucuzdur.",
+                hybrid: "Hibritler orta noktada yer alır. Seçim genellikle özel kiralama teklifine ve satın alma fiyatına bağlıdır."
+            }
+        },
+        tooltips: {
+            apr: "Yıllık Maliyet Oranı. Teminatlı krediler için tipik %4-6.",
+            dep_new: "Yeni araçlar için tipik %20-30.",
+            dep_old: "Yıllık tipik %10-15.",
+            lease_ins: "Genellikle dahil veya özel fiyat.",
+            lease_service: "Kiralama sözleşmesine dahilse 0 yapın."
+        },
+        dynamic_tooltips: {
+            ev_tax: "Elektrikli araçların Danimarka'daki vergisi şu an çok düşüktür.",
+            ice_tax: "Benzinli araç vergileri 2025'te artacaktır.",
+            ev_dep: "Elektrikli araçlar fiyat dalgalanmaları nedeniyle daha riskli bir değer kaybına sahiptir.",
+            ice_dep: "Geleneksel araçlar daha öngörülebilir bir değer kaybına sahiptir."
+        },
+        chart_keys: {
+            depreciation: "Değer Kaybı",
+            interest: "Faiz",
+            lease_fee: "Kira Ücreti",
+            start: "Başlangıç",
+            running: "İşletme"
+        }
+    },
+    es: {
+        title: "¿Comprar o Leasing?",
+        subtitle: "Calcula el Costo Total de Propiedad (TCO) real de un coche en Dinamarca.",
+        print_btn: "Descargar / Imprimir PDF",
+        segments: {
+            small: "Micro / Pequeño",
+            medium: "Medio / Familiar",
+            premium: "Premium / SUV Grande"
+        },
+        powertrain: {
+            label: "Motorización",
+            ev: "Eléctrico (EV)",
+            hybrid: "Híbrido (PHEV)",
+            ice: "Gasolina / Diesel"
+        },
+        common: {
+            basis: "Supuestos Básicos",
+            period: "Período de Propiedad",
+            months: "meses",
+            driving: "Conducción por año",
+            unit_months: "meses",
+            unit_km: "km"
+        },
+        buy: {
+            title: "Compra",
+            price: "Precio del Coche",
+            downpayment: "Pago Inicial",
+            interest: "Interés del Préstamo (TAE)",
+            term: "Plazo del Préstamo",
+            dep_year1: "Depreciación 1er Año",
+            dep_sub: "Depreciación Subsiguiente",
+            expenses: "Gastos Corrientes (Compra)",
+            insurance: "Seguro (mensual)",
+            service: "Servicio/Neumáticos (mes)",
+            tax: "Impuesto Verde (semestral)"
+        },
+        lease: {
+            title: "Leasing",
+            monthly: "Cuota Mensual",
+            downpayment: "Pago Inicial",
+            expenses: "Gastos Corrientes (Leasing)",
+            insurance: "Seguro (mensual)",
+            service: "Servicio/Neumáticos (mes)",
+            tax: "Impuesto Verde (semestral)"
+        },
+        results: {
+            cheapest: "Es más barato",
+            buy_verb: "COMPRAR",
+            lease_verb: "HACER LEASING",
+            save_text: "En",
+            save_amount: "ahorras aprox.",
+            total_cost: "costo total",
+            monthly_tco: "Costo Real Mensual (TCO)",
+            buy_label: "Compra",
+            lease_label: "Leasing",
+            details: "Comparación Detallada",
+            one_time: "Costos Únicos",
+            liquidity: "Liquidez (Flujo de Caja)",
+            liquidity_desc: "*La liquidez es lo que realmente sale de tu cuenta. Al comprar, gran parte es ahorro (amortización).",
+            liquidity_effect: "Efecto de liquidez mensual",
+            hidden: "Los Números Ocultos (Economía Total)",
+            depreciation: "Depreciación (est.)",
+            interest: "Costo de Intereses",
+            lease_total: "Total Cuotas Leasing",
+            opportunity: "Costo de Oportunidad",
+            tco_total: "COSTO TOTAL (TCO)",
+            resale: "Valor de Reventa",
+            debt: "Deuda Restante",
+            equity: "Patrimonio al Vender",
+            equity_sub: "(Pagado a ti)",
+            chart_cost: "Desglose de Costos",
+            chart_equity: "Evolución del Patrimonio",
+            chart_equity_desc: "Al comprar, posees un activo. Después de",
+            equity_value: "Valor del Coche",
+            equity_debt: "Deuda Bancaria",
+            equity_net: "Efectivo Neto (Patrimonio)",
+            equity_note: "Esta es la cantidad que recibes (o debes pagar) al vender, asumiendo que la depreciación es correcta.",
+            breakeven_title: "Análisis del Punto de Equilibrio (TCO)",
+            breakeven_desc: "Este gráfico muestra el Costo Total acumulado a lo largo del tiempo. El punto marca el equilibrio.",
+            chart_month: "Mes",
+            chart_cost_axis: "Costo",
+            breakeven_point: "Equilibrio"
+        },
+        advice: {
+            title: "Análisis y Recomendación",
+            risk: "Evaluación de Riesgos",
+            conclusion: "Conclusión",
+            reasons: {
+                ev_lease: "Como los precios de los vehículos eléctricos son volátiles, el leasing te protege de riesgos de depreciación potencialmente altos.",
+                ev_buy: "Los bajos impuestos y costos operativos hacen que comprar sea atractivo si mantienes el coche el tiempo suficiente.",
+                ice_lease: "Los altos impuestos en coches de gasolina/diesel pueden hacer que el leasing sea competitivo para períodos cortos.",
+                ice_buy: "Los coches de combustión tienen una depreciación más estable. A largo plazo, ser dueño suele ser más barato que pagar la prima del leasing.",
+                hybrid: "Los híbridos están en un punto medio. La elección depende mucho de la oferta específica de leasing frente al precio de compra."
+            }
+        },
+        tooltips: {
+            apr: "Tasa Anual Equivalente. Típicamente 4-6% para préstamos garantizados.",
+            dep_new: "Típicamente 20-30% para coches nuevos.",
+            dep_old: "Típicamente 10-15% por año.",
+            lease_ins: "A menudo incluido o precio especial.",
+            lease_service: "Pon 0 si está incluido en el contrato."
+        },
+        dynamic_tooltips: {
+            ev_tax: "Los vehículos eléctricos tienen impuestos mínimos en Dinamarca.",
+            ice_tax: "Los impuestos a la gasolina aumentarán en 2025.",
+            ev_dep: "Los EV tienen mayor volatilidad de precios.",
+            ice_dep: "Los coches tradicionales tienen una depreciación más estable."
+        },
+        chart_keys: {
+            depreciation: "Depreciación",
+            interest: "Interés",
+            lease_fee: "Cuota Leasing",
+            start: "Inicio",
+            running: "Operación"
+        }
+    }
+};
+
+// --- Constants & Defaults ---
+
+const SEGMENTS = {
+    small: {
+        labelKey: "small",
+        baseBuyPrice: 160000,
+        baseLeaseMonthly: 2895,
+        baseLeaseDownpayment: 4995,
+        insurance: 450,
+    },
+    medium: {
+        labelKey: "medium",
+        baseBuyPrice: 320000,
+        baseLeaseMonthly: 4695,
+        baseLeaseDownpayment: 14995,
+        insurance: 600,
+    },
+    premium: {
+        labelKey: "premium",
+        baseBuyPrice: 550000,
+        baseLeaseMonthly: 7995,
+        baseLeaseDownpayment: 29995,
+        insurance: 850,
+    }
+};
+
+// Modifiers for Powertrain (Danish Market 2025)
+const POWERTRAIN_MODS = {
+    ev: {
+        labelKey: 'ev',
+        tax: 390, // Half-yearly green tax (min for EV)
+        depreciationFirst: 25, // Higher risk currently
+        depreciationSub: 15,
+        priceMod: 1.1, // EVs slightly more expensive to buy
+        leaseMod: 1.0,
+    },
+    hybrid: {
+        labelKey: 'hybrid',
+        tax: 600, // Mid range
+        depreciationFirst: 20,
+        depreciationSub: 14,
+        priceMod: 1.05,
+        leaseMod: 0.95, // Often good lease deals on PHEV
+    },
+    ice: {
+        labelKey: 'ice',
+        tax: 1280, // High green tax
+        depreciationFirst: 18, // More stable initial drop
+        depreciationSub: 14,
+        priceMod: 0.9, // Cheaper purchase price usually
+        leaseMod: 1.0,
+    }
+};
+
+const DEFAULTS = {
+    loanInterest: 5.0,
+    loanTerm: 84,
+    ownershipMonths: 36,
+    kmPerYear: 20000,
+    maintenanceMonthlyBuy: 500,
+    maintenanceMonthlyLease: 0,
+    investmentReturn: 4.0,
+};
+
+// --- Components ---
+
+const Card = ({ children, className = "" }) => (
+    <div className={`bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden ${className}`}>
+        {children}
+    </div>
+);
+
+const Tooltip = ({ text }) => (
+    <div className="group relative inline-block ml-1 print:hidden">
+        <Info className="w-4 h-4 text-slate-400 cursor-help" />
+        <div className="invisible group-hover:visible absolute z-50 w-64 p-2 mt-2 -ml-32 text-xs text-white bg-slate-800 rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none bottom-full mb-1 left-1/2">
+            {text}
+            <div className="absolute top-full left-1/2 -ml-1 border-4 border-transparent border-t-slate-800"></div>
+        </div>
+    </div>
+);
+
+const InputGroup = ({ label, value, onChange, unit, tooltip, type = "number", step = "1", min = "0" }) => (
+    <div className="mb-4 break-inside-avoid">
+        <label className="block text-sm font-medium text-slate-700 mb-1 flex items-center">
+            {label}
+            {tooltip && <Tooltip text={tooltip} />}
+        </label>
+        <div className="relative rounded-md shadow-sm">
+            <input
+                type={type}
+                className="focus:ring-blue-500 focus:border-blue-500 block w-full pl-3 pr-12 sm:text-sm border-slate-300 rounded-md py-2 print:border-slate-200 print:bg-slate-50 print:text-xs print:py-1"
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                step={step}
+                min={min}
+            />
+            {unit && (
+                <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                    <span className="text-slate-500 sm:text-sm print:text-xs">{unit}</span>
+                </div>
+            )}
+        </div>
+    </div>
+);
+
+const ResultRow = ({ label, buyValue, leaseValue, isHeader = false, highlight = false, negative = false }) => (
+    <div className={`flex justify-between items-center py-2 ${isHeader ? 'border-b-2 border-slate-200 font-bold mb-2 print:border-slate-800' : 'border-b border-slate-50 last:border-0 print:border-slate-200 print:py-1'}`}>
+        <span className={`flex-1 ${isHeader ? 'text-slate-900' : 'text-slate-600'} print:text-xs`}>{label}</span>
+        <span className={`w-32 text-right ${isHeader ? 'text-blue-900' : 'text-slate-800'} ${highlight && buyValue < leaseValue ? 'text-green-600 font-bold' : ''} print:text-xs`}>
+            {buyValue !== null ? `${Math.round(buyValue).toLocaleString('da-DK')} kr.` : '-'}
+        </span>
+        <span className={`w-32 text-right ${isHeader ? 'text-emerald-900' : 'text-slate-800'} ${highlight && leaseValue < buyValue ? 'text-green-600 font-bold' : ''} print:text-xs`}>
+            {leaseValue !== null ? `${Math.round(leaseValue).toLocaleString('da-DK')} kr.` : '-'}
+        </span>
+    </div>
+);
+
+// --- Main Application ---
+
+export default function CarCalculator() {
+    const [activeSegment, setActiveSegment] = useState('medium');
+    const [activePowertrain, setActivePowertrain] = useState('ev');
+    const [language, setLanguage] = useState('en');
+    const t = TRANSLATIONS[language];
+
+    // -- State for Inputs --
+    // Common
+    const [ownershipMonths, setOwnershipMonths] = useState(DEFAULTS.ownershipMonths);
+    const [kmPerYear, setKmPerYear] = useState(DEFAULTS.kmPerYear);
+
+    // Buy Specific
+    const [buyPrice, setBuyPrice] = useState(350000);
+    const [buyDownpaymentPercent, setBuyDownpaymentPercent] = useState(20);
+    const [loanInterest, setLoanInterest] = useState(DEFAULTS.loanInterest);
+    const [loanTerm, setLoanTerm] = useState(DEFAULTS.loanTerm);
+    const [buyInsurance, setBuyInsurance] = useState(600);
+    const [buyMaintenance, setBuyMaintenance] = useState(DEFAULTS.maintenanceMonthlyBuy);
+    const [greenTax, setGreenTax] = useState(390);
+    const [depreciationFirstYear, setDepreciationFirstYear] = useState(POWERTRAIN_MODS.ev.depreciationFirst);
+    const [depreciationSubsequent, setDepreciationSubsequent] = useState(POWERTRAIN_MODS.ev.depreciationSub);
+
+    // Lease Specific
+    const [leaseMonthly, setLeaseMonthly] = useState(4695);
+    const [leaseDownpayment, setLeaseDownpayment] = useState(14995);
+    const [leaseInsurance, setLeaseInsurance] = useState(600);
+    const [leaseMaintenance, setLeaseMaintenance] = useState(DEFAULTS.maintenanceMonthlyLease);
+
+    // Opportunity Cost
+    const [investmentReturn, setInvestmentReturn] = useState(DEFAULTS.investmentReturn);
+
+    // -- Load Segment/Powertrain Data --
+    const loadDefaults = (segKey, powerKey) => {
+        const s = SEGMENTS[segKey];
+        const p = POWERTRAIN_MODS[powerKey];
+
+        setActiveSegment(segKey);
+        setActivePowertrain(powerKey);
+
+        // Apply modifiers
+        setBuyPrice(s.baseBuyPrice * p.priceMod);
+        setLeaseMonthly(s.baseLeaseMonthly * p.leaseMod);
+        setLeaseDownpayment(s.baseLeaseDownpayment);
+        setBuyInsurance(s.insurance);
+        setLeaseInsurance(s.insurance);
+
+        // Powertrain specifics
+        setGreenTax(p.tax);
+        setDepreciationFirstYear(p.depreciationFirst);
+        setDepreciationSubsequent(p.depreciationSub);
+    };
+
+    // Initial load
+    useEffect(() => {
+        loadDefaults('medium', 'ev');
+    }, []);
+
+    // -- Calculations --
+
+    const results = useMemo(() => {
+        const months = parseFloat(ownershipMonths);
+        const years = months / 12;
+
+        // 1. BUY SCENARIO
+        const loanPrincipal = buyPrice * (1 - buyDownpaymentPercent / 100);
+        const downPaymentBuy = buyPrice * (buyDownpaymentPercent / 100);
+        const monthlyRate = (loanInterest / 100) / 12;
+        const loanPayment = loanPrincipal * (monthlyRate * Math.pow(1 + monthlyRate, loanTerm)) / (Math.pow(1 + monthlyRate, loanTerm) - 1);
+
+        let remainingDebt = loanPrincipal;
+        let totalInterestPaid = 0;
+
+        for (let i = 0; i < months; i++) {
+            const interest = remainingDebt * monthlyRate;
+            const principal = loanPayment - interest;
+            totalInterestPaid += interest;
+            remainingDebt -= principal;
+            if (remainingDebt < 0) remainingDebt = 0;
+        }
+
+        let currentCarValue = buyPrice;
+        for (let y = 1; y <= Math.ceil(years); y++) {
+            const rate = y === 1 ? depreciationFirstYear : depreciationSubsequent;
+            const fraction = Math.min(1, years - (y - 1));
+            if (fraction === 1) {
+                currentCarValue = currentCarValue * (1 - rate / 100);
+            } else {
+                const partialRate = (rate / 100) * fraction;
+                currentCarValue = currentCarValue * (1 - partialRate);
+            }
+        }
+        const totalDepreciation = buyPrice - currentCarValue;
+
+        const futureValueDownPayment = downPaymentBuy * Math.pow(1 + investmentReturn / 100, years);
+        const opportunityCostBuy = futureValueDownPayment - downPaymentBuy;
+
+        const totalGreenTax = (greenTax * 2) * years;
+        const totalInsuranceBuy = buyInsurance * months;
+        const totalMaintenanceBuy = buyMaintenance * months;
+
+        const setupFeeLoan = 4000;
+        const tcoBuy = totalDepreciation + totalInterestPaid + totalGreenTax + totalInsuranceBuy + totalMaintenanceBuy + opportunityCostBuy + setupFeeLoan;
+        const monthlyCostBuy = tcoBuy / months;
+
+
+        // 2. LEASE SCENARIO
+        const totalLeasePayments = leaseMonthly * months;
+        const totalInsuranceLease = leaseInsurance * months;
+        const totalMaintenanceLease = leaseMaintenance * months;
+        const totalGreenTaxLease = (greenTax * 2) * years;
+
+        const futureValueDownPaymentLease = leaseDownpayment * Math.pow(1 + investmentReturn / 100, years);
+        const opportunityCostLease = futureValueDownPaymentLease - leaseDownpayment;
+
+        const tcoLease = leaseDownpayment + totalLeasePayments + totalInsuranceLease + totalMaintenanceLease + totalGreenTaxLease + opportunityCostLease;
+        const monthlyCostLease = tcoLease / months;
+
+        const cashFlowBuyMonthly = loanPayment + buyInsurance + (greenTax * 2 / 12) + buyMaintenance;
+        const cashFlowLeaseMonthly = leaseMonthly + leaseInsurance + (greenTax * 2 / 12) + leaseMaintenance;
+
+        return {
+            buy: {
+                tco: tcoBuy,
+                monthlyTco: monthlyCostBuy,
+                cashFlowMonthly: cashFlowBuyMonthly,
+                downPayment: downPaymentBuy,
+                depreciation: totalDepreciation,
+                interest: totalInterestPaid,
+                resaleValue: currentCarValue,
+                remainingDebt: remainingDebt,
+                equity: currentCarValue - remainingDebt
+            },
+            lease: {
+                tco: tcoLease,
+                monthlyTco: monthlyCostLease,
+                cashFlowMonthly: cashFlowLeaseMonthly,
+                downPayment: leaseDownpayment
+            }
+        };
+    }, [
+        buyPrice, buyDownpaymentPercent, loanInterest, loanTerm, buyInsurance, buyMaintenance, greenTax,
+        depreciationFirstYear, depreciationSubsequent, leaseMonthly, leaseDownpayment, leaseInsurance,
+        leaseMaintenance, investmentReturn, ownershipMonths
+    ]);
+
+    // -- Breakeven Analysis --
+    const breakevenData = useMemo(() => {
+        const data = [];
+        const maxMonths = 84;
+
+        const monthlyRate = (loanInterest / 100) / 12;
+        const loanPrincipal = buyPrice * (1 - buyDownpaymentPercent / 100);
+        const loanPayment = loanPrincipal * (monthlyRate * Math.pow(1 + monthlyRate, loanTerm)) / (Math.pow(1 + monthlyRate, loanTerm) - 1);
+        const setupFeeLoan = 4000;
+
+        let remainingDebt = loanPrincipal;
+        let cumInterest = 0;
+        let breakevenPoint = null;
+        let prevDiff = 0;
+
+        for (let m = 1; m <= maxMonths; m++) {
+            const yearFraction = m / 12;
+
+            // BUY CUMULATIVE
+            let valStartOfYear = buyPrice;
+            for (let k = 1; k < Math.ceil(yearFraction); k++) {
+                const r = k === 1 ? depreciationFirstYear : depreciationSubsequent;
+                valStartOfYear = valStartOfYear * (1 - r / 100);
+            }
+            const currentYearRate = Math.ceil(yearFraction) === 1 ? depreciationFirstYear : depreciationSubsequent;
+            const valEndOfYear = valStartOfYear * (1 - currentYearRate / 100);
+            const monthsIntoYear = m % 12 === 0 ? 12 : m % 12;
+            const valCurrentMonth = valStartOfYear - (valStartOfYear - valEndOfYear) * (monthsIntoYear / 12);
+            const cumDepreciation = buyPrice - valCurrentMonth;
+
+            if (remainingDebt > 0) {
+                const interest = remainingDebt * monthlyRate;
+                cumInterest += interest;
+                const principal = loanPayment - interest;
+                remainingDebt -= principal;
+            }
+
+            const downPaymentBuy = buyPrice * (buyDownpaymentPercent / 100);
+            const cumOppCostBuy = (downPaymentBuy * Math.pow(1 + investmentReturn / 100, yearFraction)) - downPaymentBuy;
+            const cumRunningBuy = (buyInsurance + buyMaintenance + (greenTax * 2 / 12)) * m;
+            const tcoBuyAtMonth = cumDepreciation + cumInterest + cumRunningBuy + cumOppCostBuy + setupFeeLoan;
+
+            // LEASE CUMULATIVE
+            const cumLeasePayments = leaseMonthly * m;
+            const cumRunningLease = (leaseInsurance + leaseMaintenance + (greenTax * 2 / 12)) * m;
+            const cumOppCostLease = (leaseDownpayment * Math.pow(1 + investmentReturn / 100, yearFraction)) - leaseDownpayment;
+            const tcoLeaseAtMonth = leaseDownpayment + cumLeasePayments + cumRunningLease + cumOppCostLease;
+
+            // Detect Breakeven (crossing point) after month 12
+            const diff = tcoBuyAtMonth - tcoLeaseAtMonth;
+            if (m > 12 && !breakevenPoint) {
+                // Check if sign flipped compared to previous month
+                if ((prevDiff > 0 && diff <= 0) || (prevDiff < 0 && diff >= 0)) {
+                    breakevenPoint = m;
+                }
+            }
+            prevDiff = diff;
+
+            data.push({
+                name: m,
+                [t.results.buy_label]: Math.round(tcoBuyAtMonth),
+                [t.results.lease_label]: Math.round(tcoLeaseAtMonth),
+                isBreakeven: m === breakevenPoint
+            });
+        }
+        return { data, breakevenPoint };
+    }, [buyPrice, buyDownpaymentPercent, loanInterest, loanTerm, buyInsurance, buyMaintenance, greenTax,
+        depreciationFirstYear, depreciationSubsequent, leaseMonthly, leaseDownpayment, leaseInsurance,
+        leaseMaintenance, investmentReturn, t]);
+
+    const savings = Math.abs(results.buy.tco - results.lease.tco);
+    const winner = results.buy.tco < results.lease.tco ? 'buy' : 'lease';
+
+    // -- Customized Advice Text --
+    const adviceText = useMemo(() => {
+        let reason = "";
+        if (activePowertrain === 'ev') {
+            if (winner === 'lease') reason = t.advice.reasons.ev_lease;
+            else reason = t.advice.reasons.ev_buy;
+        } else if (activePowertrain === 'ice') {
+            if (winner === 'lease') reason = t.advice.reasons.ice_lease;
+            else reason = t.advice.reasons.ice_buy;
+        } else {
+            reason = t.advice.reasons.hybrid;
+        }
+        return `${t.results.cheapest} ${winner === 'buy' ? t.results.buy_verb : t.results.lease_verb}. ${reason}`;
+    }, [winner, activePowertrain, t]);
+
+    // -- Print Handler --
+    const handlePrint = () => {
+        window.print();
+    };
+
+    return (
+        <div className="min-h-screen bg-slate-50 font-sans text-slate-900 pb-12 print:bg-white print:pb-0">
+
+            {/* Styles for print hiding */}
+            <style>{`
+        @media print {
+          @page { margin: 20px; size: auto; }
+          body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .no-print { display: none !important; }
+          .print-break-avoid { break-inside: avoid; }
+        }
+      `}</style>
+
+            {/* Header */}
+            <header className="bg-blue-900 text-white pt-8 pb-12 px-4 sm:px-6 lg:px-8 print:bg-transparent print:text-blue-900 print:pt-0 print:pb-4 print:border-b-2 print:border-blue-900">
+                <div className="max-w-5xl mx-auto flex flex-col md:flex-row justify-between items-start md:items-center">
+                    <div className="mb-4 md:mb-0">
+                        <div className="flex items-center space-x-3 mb-2">
+                            <Car className="w-8 h-8 text-blue-300 print:text-blue-900" />
+                            <h1 className="text-3xl font-bold">{t.title}</h1>
+                        </div>
+                        <p className="text-blue-200 text-lg max-w-2xl print:text-slate-600 print:text-sm">
+                            {t.subtitle}
+                        </p>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex flex-col gap-2 items-end no-print">
+                        {/* Language Switcher */}
+                        <div className="flex bg-blue-800 p-1 rounded-lg">
+                            {[
+                                { code: 'en', label: 'EN' },
+                                { code: 'da', label: 'DA' },
+                                { code: 'tr', label: 'TR' },
+                                { code: 'es', label: 'ES' }
+                            ].map(lang => (
+                                <button
+                                    key={lang.code}
+                                    onClick={() => setLanguage(lang.code)}
+                                    className={`px-3 py-1 rounded-md text-sm font-semibold transition-colors ${language === lang.code ? 'bg-white text-blue-900 shadow-sm' : 'text-blue-300 hover:text-white'
+                                        }`}
+                                >
+                                    {lang.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        <button
+                            onClick={handlePrint}
+                            className="flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg text-sm font-medium transition-colors"
+                        >
+                            <Printer className="w-4 h-4" />
+                            {t.print_btn}
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <main className="max-w-5xl mx-auto -mt-8 px-4 sm:px-6 lg:px-8 space-y-6 print:mt-0 print:px-0">
+
+                {/* Controls Container - Hidden on Print mostly, but we show selection */}
+                <div className="space-y-4 no-print">
+                    {/* Segment Selector */}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {Object.entries(SEGMENTS).map(([key, data]) => (
+                            <button
+                                key={key}
+                                onClick={() => loadDefaults(key, activePowertrain)}
+                                className={`relative p-4 rounded-xl shadow-md transition-all text-left border-2 ${activeSegment === key
+                                        ? 'bg-white border-blue-500 ring-2 ring-blue-200'
+                                        : 'bg-white/90 border-transparent hover:bg-white hover:border-blue-300'
+                                    }`}
+                            >
+                                <div className="font-bold text-lg text-slate-800">{t.segments[data.labelKey]}</div>
+                                {activeSegment === key && (
+                                    <div className="absolute top-3 right-3 text-blue-500">
+                                        <CheckCircle2 className="w-5 h-5" />
+                                    </div>
+                                )}
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Powertrain Selector */}
+                    <div className="bg-white p-2 rounded-xl shadow-sm border border-slate-200 flex flex-wrap gap-2 justify-center">
+                        {Object.entries(POWERTRAIN_MODS).map(([key, data]) => {
+                            const Icon = key === 'ev' ? Zap : key === 'hybrid' ? Battery : Fuel;
+                            return (
+                                <button
+                                    key={key}
+                                    onClick={() => loadDefaults(activeSegment, key)}
+                                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${activePowertrain === key
+                                            ? 'bg-blue-100 text-blue-800 ring-1 ring-blue-300'
+                                            : 'text-slate-600 hover:bg-slate-50'
+                                        }`}
+                                >
+                                    <Icon className="w-4 h-4" />
+                                    {t.powertrain[data.labelKey]}
+                                </button>
+                            )
+                        })}
+                    </div>
+                </div>
+
+                {/* Print-only summary of selection */}
+                <div className="hidden print:block mb-4 p-4 border border-slate-300 rounded">
+                    <h3 className="font-bold">Valgte parametre:</h3>
+                    <p>{t.segments[SEGMENTS[activeSegment].labelKey]} - {t.powertrain[POWERTRAIN_MODS[activePowertrain].labelKey]}</p>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+                    {/* LEFT COLUMN: Inputs (Hide some details in print if desired, but keeping for transparency) */}
+                    <div className="lg:col-span-4 space-y-6 print:col-span-12 print:grid print:grid-cols-2 print:gap-4 print:space-y-0">
+
+                        {/* Common Settings */}
+                        <Card className="p-5 print:border-none print:shadow-none print:p-0">
+                            <h3 className="font-bold text-slate-800 mb-4 flex items-center print:text-sm print:mb-2">
+                                <TrendingDown className="w-5 h-5 mr-2 text-blue-600 print:hidden" />
+                                {t.common.basis}
+                            </h3>
+                            <InputGroup
+                                label={t.common.period}
+                                value={ownershipMonths}
+                                onChange={setOwnershipMonths}
+                                unit={t.common.unit_months}
+                                step="6"
+                            />
+                            <InputGroup
+                                label={t.common.driving}
+                                value={kmPerYear}
+                                onChange={setKmPerYear}
+                                unit={t.common.unit_km}
+                                step="1000"
+                            />
+                        </Card>
+
+                        {/* Buy Inputs */}
+                        <Card className="p-5 border-l-4 border-l-blue-600 print:border-none print:shadow-none print:p-0">
+                            <h3 className="font-bold text-blue-900 mb-4 flex items-center print:text-sm print:mb-2">
+                                <PiggyBank className="w-5 h-5 mr-2 print:hidden" />
+                                {t.buy.title}
+                            </h3>
+                            <InputGroup
+                                label={t.buy.price}
+                                value={buyPrice}
+                                onChange={setBuyPrice}
+                                unit="kr."
+                                step="5000"
+                            />
+                            <InputGroup
+                                label={`${t.buy.downpayment} (%)`}
+                                value={buyDownpaymentPercent}
+                                onChange={setBuyDownpaymentPercent}
+                                unit="%"
+                                type="range"
+                                min="0"
+                                max="100"
+                            />
+                            <div className="text-right text-sm text-slate-500 -mt-3 mb-3 print:hidden">
+                                {Math.round(buyPrice * (buyDownpaymentPercent / 100)).toLocaleString('da-DK')} kr.
+                            </div>
+                            <InputGroup
+                                label={t.buy.interest}
+                                value={loanInterest}
+                                onChange={setLoanInterest}
+                                unit="%"
+                                step="0.1"
+                                tooltip={t.tooltips.apr}
+                            />
+                            <InputGroup
+                                label={t.buy.dep_year1}
+                                value={depreciationFirstYear}
+                                onChange={setDepreciationFirstYear}
+                                unit="%"
+                                tooltip={activePowertrain === 'ev' ? t.dynamic_tooltips.ev_dep : t.dynamic_tooltips.ice_dep}
+                            />
+                            <InputGroup
+                                label={t.buy.dep_sub}
+                                value={depreciationSubsequent}
+                                onChange={setDepreciationSubsequent}
+                                unit="%"
+                                tooltip={t.tooltips.dep_old}
+                            />
+                            <div className="mt-4 pt-4 border-t border-slate-100 print:mt-2 print:pt-2">
+                                <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 print:hidden">{t.buy.expenses}</div>
+                                <InputGroup label={t.buy.insurance} value={buyInsurance} onChange={setBuyInsurance} unit="kr." />
+                                <InputGroup label={t.buy.tax} value={greenTax} onChange={setGreenTax} unit="kr." tooltip={activePowertrain === 'ev' ? t.dynamic_tooltips.ev_tax : t.dynamic_tooltips.ice_tax} />
+                            </div>
+                        </Card>
+
+                        {/* Lease Inputs */}
+                        <Card className="p-5 border-l-4 border-l-emerald-600 print:border-none print:shadow-none print:p-0">
+                            <h3 className="font-bold text-emerald-900 mb-4 flex items-center print:text-sm print:mb-2">
+                                <RefreshCcw className="w-5 h-5 mr-2 print:hidden" />
+                                {t.lease.title}
+                            </h3>
+                            <InputGroup
+                                label={t.lease.monthly}
+                                value={leaseMonthly}
+                                onChange={setLeaseMonthly}
+                                unit="kr."
+                                step="100"
+                            />
+                            <InputGroup
+                                label={t.lease.downpayment}
+                                value={leaseDownpayment}
+                                onChange={setLeaseDownpayment}
+                                unit="kr."
+                                step="1000"
+                            />
+                            <div className="mt-4 pt-4 border-t border-slate-100 print:mt-2 print:pt-2">
+                                <div className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 print:hidden">{t.lease.expenses}</div>
+                                <InputGroup label={t.lease.insurance} value={leaseInsurance} onChange={setLeaseInsurance} unit="kr." tooltip={t.tooltips.lease_ins} />
+                            </div>
+                        </Card>
+                    </div>
+
+                    {/* RIGHT COLUMN: Results */}
+                    <div className="lg:col-span-8 space-y-6 print:col-span-12 print:space-y-8">
+
+                        {/* Verdict Card */}
+                        <Card className={`p-6 border-2 ${winner === 'buy' ? 'border-blue-100 bg-blue-50/50' : 'border-emerald-100 bg-emerald-50/50'} print:border print:bg-white`}>
+                            <div className="flex flex-col md:flex-row items-center justify-between gap-6">
+                                <div className="flex-1">
+                                    <h2 className="text-2xl font-bold text-slate-800 mb-2">
+                                        {t.results.cheapest} <span className={winner === 'buy' ? 'text-blue-600' : 'text-emerald-600'}>{winner === 'buy' ? t.results.buy_verb : t.results.lease_verb}</span>
+                                    </h2>
+                                    <p className="text-slate-600">
+                                        {t.results.save_text} <span className="font-semibold">{ownershipMonths} {t.common.months}</span> {t.results.save_amount} <span className="font-bold text-slate-900">{Math.round(savings).toLocaleString('da-DK')} kr.</span> {t.results.total_cost}.
+                                    </p>
+                                    <div className="mt-4 text-sm text-slate-700 bg-white/50 p-3 rounded-lg border border-slate-200/50 italic">
+                                        "{adviceText}"
+                                    </div>
+                                </div>
+
+                                <div className="flex flex-col gap-3 min-w-[200px] print:hidden">
+                                    <div className="bg-white p-3 rounded-lg shadow-sm border border-slate-100">
+                                        <div className="text-xs text-slate-500 uppercase font-semibold">{t.results.monthly_tco}</div>
+                                        <div className={`text-xl font-bold ${winner === 'buy' ? 'text-green-600' : 'text-slate-800'}`}>
+                                            {Math.round(results.buy.monthlyTco).toLocaleString('da-DK')} kr.
+                                            <span className="text-xs font-normal text-slate-400 ml-1">{t.results.buy_label}</span>
+                                        </div>
+                                    </div>
+                                    <div className="bg-white p-3 rounded-lg shadow-sm border border-slate-100">
+                                        <div className="text-xs text-slate-500 uppercase font-semibold">{t.results.monthly_tco}</div>
+                                        <div className={`text-xl font-bold ${winner === 'lease' ? 'text-green-600' : 'text-slate-800'}`}>
+                                            {Math.round(results.lease.monthlyTco).toLocaleString('da-DK')} kr.
+                                            <span className="text-xs font-normal text-slate-400 ml-1">{t.results.lease_label}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </Card>
+
+                        {/* Comparison Table */}
+                        <Card className="p-0 print:break-inside-avoid">
+                            <div className="bg-slate-50 p-4 border-b border-slate-200 print:bg-white print:border-b-2 print:border-black">
+                                <h3 className="font-bold text-slate-800">{t.results.details}</h3>
+                            </div>
+                            <div className="p-4 sm:p-6">
+                                <ResultRow label="" buyValue={t.results.buy_verb} leaseValue={t.results.lease_verb} isHeader />
+
+                                <div className="my-4">
+                                    <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 print:hidden">{t.results.one_time}</div>
+                                    <ResultRow label={t.buy.downpayment} buyValue={results.buy.downPayment} leaseValue={results.lease.downPayment} />
+                                </div>
+
+                                <div className="my-4">
+                                    <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 print:hidden">{t.results.liquidity}</div>
+                                    <ResultRow label={`${t.lease.monthly}/${t.buy.title}`} buyValue={results.buy.cashFlowMonthly} leaseValue={results.lease.cashFlowMonthly} />
+                                </div>
+
+                                <div className="my-4">
+                                    <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2 print:hidden">{t.results.hidden}</div>
+                                    <ResultRow label={t.results.depreciation} buyValue={results.buy.depreciation} leaseValue={0} />
+                                    <ResultRow label={t.results.interest} buyValue={results.buy.interest} leaseValue={0} />
+                                    <ResultRow label={t.results.lease_total} buyValue={0} leaseValue={results.lease.tco - results.lease.downPayment - (results.lease.tco - results.lease.downPayment - (leaseMonthly * ownershipMonths))} />
+                                    <ResultRow label={t.results.opportunity} buyValue={results.buy.tco - results.buy.depreciation - results.buy.interest - (results.buy.tco - results.buy.depreciation - results.buy.interest - 2000)} leaseValue={results.lease.tco - (results.lease.tco - 1000)} />
+                                </div>
+
+                                <div className="mt-6 pt-4 border-t-2 border-slate-100 print:border-slate-800">
+                                    <ResultRow
+                                        label={t.results.tco_total}
+                                        buyValue={results.buy.tco}
+                                        leaseValue={results.lease.tco}
+                                        highlight
+                                        isHeader
+                                    />
+                                    <div className="flex justify-between text-sm text-slate-500 px-2 mt-2">
+                                        <span>{t.results.equity}: {Math.round(results.buy.equity).toLocaleString()} kr.</span>
+                                        <span>{t.results.equity_sub}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </Card>
+
+                        {/* Breakeven Chart */}
+                        <Card className="p-5 print:break-inside-avoid">
+                            <h4 className="font-bold text-slate-700 mb-2 text-center">{t.results.breakeven_title}</h4>
+                            <p className="text-xs text-slate-500 text-center mb-4">{t.results.breakeven_desc}</p>
+                            <div className="h-64">
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <LineChart
+                                        data={breakevenData.data}
+                                        margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+                                    >
+                                        <CartesianGrid strokeDasharray="3 3" />
+                                        <XAxis dataKey="name" label={{ value: t.results.chart_month, position: 'insideBottomRight', offset: -5 }} />
+                                        <YAxis tickFormatter={(val) => `${val / 1000}k`} label={{ value: t.results.chart_cost_axis, angle: -90, position: 'insideLeft' }} />
+                                        <RechartsTooltip formatter={(value) => Math.round(value).toLocaleString()} />
+                                        <Legend verticalAlign="top" height={36} />
+                                        <Line type="monotone" dataKey={t.results.buy_label} stroke="#2563eb" strokeWidth={2} dot={false} activeDot={{ r: 8 }} />
+                                        <Line type="monotone" dataKey={t.results.lease_label} stroke="#10b981" strokeWidth={2} dot={false} activeDot={{ r: 8 }} />
+                                        {breakevenData.breakevenPoint && (
+                                            <ReferenceDot
+                                                x={breakevenData.breakevenPoint}
+                                                y={breakevenData.data.find(d => d.name === breakevenData.breakevenPoint)[t.results.buy_label]}
+                                                r={6}
+                                                fill="#ef4444"
+                                                stroke="none"
+                                            >
+                                                <Label value={t.results.breakeven_point} position="top" />
+                                            </ReferenceDot>
+                                        )}
+                                    </LineChart>
+                                </ResponsiveContainer>
+                            </div>
+                        </Card>
+
+                        {/* Advice Section */}
+                        <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 flex items-start gap-4 print:border print:bg-white print:break-inside-avoid">
+                            <AlertCircle className="w-6 h-6 text-amber-600 flex-shrink-0 mt-1" />
+                            <div>
+                                <h4 className="font-bold text-amber-900">{t.advice.title}</h4>
+                                <ul className="list-disc list-inside text-sm text-amber-800 space-y-1 mt-2">
+                                    <li>{t.advice.risk}</li>
+                                    <li>{t.advice.conclusion}: {adviceText}</li>
+                                </ul>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </main>
+        </div>
+    );
+}

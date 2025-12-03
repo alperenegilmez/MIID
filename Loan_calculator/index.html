@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Housing Economy Calculator</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Custom styles for the range input for better aesthetics */
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            background: #2563EB;
+            cursor: pointer;
+            border-radius: 9999px;
+            margin-top: -6px; /* Center thumb vertically */
+            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.3);
+            transition: all 0.2s ease-in-out;
+        }
+
+        input[type=range]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            background: #2563EB;
+            cursor: pointer;
+            border-radius: 9999px;
+            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.3);
+            transition: all 0.2s ease-in-out;
+        }
+
+        input[type=range]:hover::-webkit-slider-thumb {
+            box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.4);
+        }
+
+        /* Styling for the table overflow */
+        .table-container {
+            overflow-x: auto;
+            width: 100%;
+        }
+
+        /* Utility for showing/hiding elements based on IO status */
+        .io-active {
+            display: block;
+        }
+
+        .io-inactive {
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 p-4 md:p-8 font-sans text-slate-800 pb-20">
+
+    <div class="max-w-[1400px] mx-auto">
+        
+        <!-- Header -->
+        <header id="header" class="mb-8 flex flex-col md:flex-row justify-between items-center gap-4">
+            <!-- Content will be rendered by JS -->
+        </header>
+        
+        <!-- Main Grid: Controls Left, Results Right -->
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 mb-8">
+            
+            <!-- Controls Column (Left) -->
+            <div id="controls-column" class="xl:col-span-4 space-y-6">
+                <!-- Content will be rendered by JS -->
+            </div>
+
+            <!-- Results Column (Right) -->
+            <div id="results-column" class="xl:col-span-8 space-y-6 flex flex-col h-full">
+                <!-- Content will be rendered by JS -->
+            </div>
+        </div>
+
+        <!-- Full Width Payment Plan (Bottom) -->
+        <div id="payment-plan-container" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden w-full mb-12">
+            <!-- Content will be rendered by JS -->
+        </div>
+    </div>
+
+    <script>
+        // --- Constants for Defaults ---
+        const DEFAULTS = {
+            housePrice: 5795000,
+            downPayment: 900000,
+            appreciationRate: 2.0,
+            inflationRate: 2.0,
+            rkRateVar: 2.62,
+            rkRateFixed: 4.0,
+            rkBidragVar: 0.75,
+            rkBidragFixed: 0.65,
+            rkKursVar: 99.8,
+            rkKursFixed: 97.5,
+            rkIOStartYear: 1,
+            rkIODuration: 10,
+            bankRate: 3.75,
+            bankTerm: 20
+        };
+
+        const TAX_DEDUCTION_RATE = 0.257;
+
+        // --- Global State ---
+        let state = {
+            lang: 'en',
+            loanType: 'variable',
+            showPlan: true,
+            housePrice: DEFAULTS.housePrice,
+            downPayment: DEFAULTS.downPayment,
+            appreciationRate: DEFAULTS.appreciationRate,
+            inflationRate: DEFAULTS.inflationRate,
+            rkRate: DEFAULTS.rkRateVar,
+            rkKurs: DEFAULTS.rkKursVar,
+            rkBidrag: DEFAULTS.rkBidragVar,
+            rkInterestOnly: false,
+            rkIOStartYear: DEFAULTS.rkIOStartYear,
+            rkIODuration: DEFAULTS.rkIODuration,
+            bankRate: DEFAULTS.bankRate,
+            bankTerm: DEFAULTS.bankTerm,
+        };
+
+        // --- Translations ---
+        const translations = {
+            da: {
+                headerTitle: "Boligøkonomi Beregner", headerSubtitle: "Simuler forhandling, udbetaling og lånesammensætning.",
+                sectionPurchase: "Købssituation", labelPrice: "Boligens Pris", tipPrice: "Den aftalte købspris for boligen. Dette beløb danner grundlag for låneberegningen og kravet til udbetaling.",
+                labelDownPayment: "Din Udbetaling", tipDownPayment: "Det beløb du betaler kontant af egen lomme. I Danmark skal du typisk lægge minimum 5% af købsprisen plus omkostninger.",
+                sectionLoanParams: "Låneparametre", labelMortgage: "Realkredit (80%)", labelInterest: "Rente (Nominel)", tipInterest: "Den årlige rente på obligationen. For fastforrentede lån er dette kuponrenten. For variable lån er det markedsrenten (CIBOR/CITA) plus tillæg.",
+                labelInterestOnly: "Afdragsfrihed?", labelIOStart: "Start (År)", tipIOStart: "Det årstal hvor den afdragsfrie periode skal starte. Normalt starter man i år 1.",
+                labelIODuration: "Varighed (År)", tipIODuration: "Antal år hvor du kun betaler renter. Standarden er op til 10 år, hvorefter ydelsen stiger markant.",
+                labelBankLoan: "Banklån (Rest)", labelDuration: "Løbetid", labelYears: "år", resultTitle: "Månedlig Ydelse (Netto)", resultPreTax: "Før skat",
+                financeStructure: "Finansieringsstruktur", monthlyBreakdown: "Månedlig Fordeling (Netto) - År 1",
+                loanTypeFixed: "Fastforrentet", loanTypeVar: "Variabel (F1/F-kort)", withAmortization: "Med afdrag", withoutAmortization: "Afdragsfrit",
+                costsEst: "Est. Startomkostninger", costsEstDesc: "Inkl. tinglysning af skøde (0,6%) & lån (1,45%) + gebyrer.",
+                taxDed: "Skattefradrag", ltv: "Belåningsgrad", insightNeg: "Forhandlingseffekt (-100k)", insightNegText: "Månedlig besparelse ved prisnedslag", insightMonth: "md",
+                insightDiff: "Afdragsfrihed Forskel", insightDiffText: "Besparelse i afdragsfri periode", toggleFixed: "Fast Rente", toggleVar: "Variabel",
+                loanLabelFixed: "Fastforrentet", loanLabelVar: "Variabel", bankLoanLabel: "Banklån", totalCostLabel: "Samlet Tilbagebetaling",
+                totalCostDesc: "Total betalt over 30 år (Hovedstol + renter)", planTitle: "Betalingsplan (År for år)", planYear: "År", planMonthlyPre: "Mdl. Før Skat",
+                planMonthlyPost: "Mdl. Efter Skat", planStatus: "Status (RK)", statusIO: "Afdragsfrit", statusRepay: "Afvikling", planInterest: "Årlige Renter",
+                planInstallment: "Årligt Afdrag", planDebt: "Restgæld", planHouseVal: "Est. Boligværdi", planRealEquity: "Friværdi (Nutidsværdi)",
+                showPlan: "Vis Betalingsplan", hidePlan: "Skjul Betalingsplan", marketSection: "Markedsudvikling",
+                labelAppreciation: "Forventet Værdistigning", tipAppreciation: "Det forventede årlige procentvise løft i boligens værdi. Bruges til at estimere din fremtidige friværdi.",
+                labelInflation: "Inflation", tipInflation: "Generelle prisstigninger i samfundet. Vi bruger dette til at omregne fremtidig friværdi til 'nutidskroner' (købekraft).",
+                insightEquity: "Est. Friværdi (om 10 år)", insightEquityDesc: "Værdi minus restgæld", labelKurs: "Kurs (Hovedstol)",
+                warnKurs: "Prisen på obligationerne. En kurs på 98 betyder, at du kun får 98 kr udbetalt for hver 100 kr du låner. Du skal derfor låne mere for at dække boligens pris (Kurstab).",
+                disclaimer: "Dette værktøj medregner ikke ejendomsskatter.", labelPrincipal: "Hovedstol (Gæld)", keyInsights: "Nøgletal & Indsigter",
+                tipBankInterest: "Renten på boliglånet i banken (restfinansieringen). Denne rente er typisk højere end realkreditrenten.",
+                tipBankTerm: "Hvor mange år du vil bruge på at betale banklånet af. Kortere løbetid giver højere månedlig ydelse, men lavere samlede renteudgifter."
+            },
+            en: {
+                headerTitle: "Housing Economy Calculator", headerSubtitle: "Simulate negotiation, down payment, and loan composition.",
+                sectionPurchase: "Purchase Situation", labelPrice: "House Price", tipPrice: "The total purchase price of the home as agreed with the seller. This forms the basis for the loan calculations and down payment requirements.",
+                labelDownPayment: "Down Payment", tipDownPayment: "The portion of the purchase price you pay with your own savings. In Denmark, you typically need at least 5% of the purchase price plus costs.",
+                sectionLoanParams: "Loan Parameters", labelMortgage: "Mortgage (80%)", labelInterest: "Interest Rate", tipInterest: "The annual nominal interest rate paid to bondholders. For fixed loans, this is the coupon rate.",
+                labelInterestOnly: "Interest Only?", labelIOStart: "Start (Year)", tipIOStart: "The year you stop paying principal and only pay interest. Usually starts at Year 1.",
+                labelIODuration: "Duration (Years)", tipIODuration: "The number of years you only pay interest. Standard maximum is 10 years, after which monthly payments increase significantly.",
+                labelBankLoan: "Bank Loan (Remainder)", labelDuration: "Duration", labelYears: "years", resultTitle: "Monthly Payment (Net)", resultPreTax: "Pre-tax",
+                financeStructure: "Financing Structure", monthlyBreakdown: "Monthly Breakdown (Net) - Year 1",
+                loanTypeFixed: "Fixed Rate", loanTypeVar: "Variable (F1/ARM)", withAmortization: "Amortizing", withoutAmortization: "Interest Only",
+                costsEst: "Est. Startup Costs", costsEstDesc: "Incl. deed reg. (0.6%) & loan reg. (1.45%) + fees.",
+                taxDed: "Tax Deduction", ltv: "LTV Ratio", insightNeg: "Negotiation Impact (-100k)", insightNegText: "Monthly saving if price drops", insightMonth: "mo",
+                insightDiff: "Interest Only Delta", insightDiffText: "Savings during IO period", toggleFixed: "Fixed Rate", toggleVar: "Variable",
+                loanLabelFixed: "Fixed Rate", loanLabelVar: "Variable", bankLoanLabel: "Bank Loan", totalCostLabel: "Total Repayment",
+                totalCostDesc: "Total paid over 30 years (Principal + Interest)", planTitle: "Payment Plan (Year by Year)", planYear: "Year", planMonthlyPre: "Mth. Pre-tax",
+                planMonthlyPost: "Mth. Post-tax", planStatus: "Status (RK)", statusIO: "Interest Only", statusRepay: "Repayment", planInterest: "Annual Interest",
+                planInstallment: "Annual Principal", planDebt: "Debt (End)", planHouseVal: "Est. House Value", planRealEquity: "Net Equity (NPV)",
+                showPlan: "Show Payment Plan", hidePlan: "Hide Payment Plan", marketSection: "Market Development",
+                labelAppreciation: "Exp. Appreciation", tipAppreciation: "The estimated yearly percentage increase in the home's value. Conservative estimates are usually around 1-2%.",
+                labelInflation: "Inflation", tipInflation: "General price increases in society. We use this to adjust future equity calculations to 'today's money' (purchasing power).",
+                insightEquity: "Est. Equity (in 10 yrs)", insightEquityDesc: "Value less remaining debt", labelKurs: "Exchange Rate (Kurs)",
+                warnKurs: "The price of the mortgage bonds. If Kurs is 98, you only get 98 kr for every 100 kr you borrow. You must borrow more to cover the gap (Exchange Loss).",
+                disclaimer: "This tool does not include property taxes.", labelPrincipal: "Principal (Debt)", keyInsights: "Key Insights",
+                tipBankInterest: "The interest rate on the bank loan (the part between 80% mortgage and your down payment). This is typically higher than the mortgage rate.",
+                tipBankTerm: "The number of years to pay off the bank loan. Shorter duration means higher monthly payments but less total interest paid."
+            },
+            es: {
+                headerTitle: "Calculadora de Economía de Vivienda", headerSubtitle: "Simula negociación, pago inicial y composición del préstamo.",
+                sectionPurchase: "Situación de Compra", labelPrice: "Precio de la Casa", tipPrice: "El precio total de compra de la vivienda acordado con el vendedor. Base para cálculos de préstamos.",
+                labelDownPayment: "Pago Inicial", tipDownPayment: "La parte del precio que pagas con tus propios ahorros. En Dinamarca, se requiere típicamente al menos un 5%.",
+                sectionLoanParams: "Parámetros del Préstamo", labelMortgage: "Hipoteca (80%)", labelInterest: "Tasa de Interés", tipInterest: "La tasa de interés nominal anual pagada a los bonistas.",
+                labelInterestOnly: "¿Sólo Intereses?", labelIOStart: "Inicio (Año)", tipIOStart: "El año en que dejas de pagar capital y solo pagas intereses.",
+                labelIODuration: "Duración (Años)", tipIODuration: "Número de años pagando solo intereses. El estándar máximo es 10 años.",
+                labelBankLoan: "Préstamo Bancario", labelDuration: "Duración", labelYears: "años", resultTitle: "Pago Mensual (Neto)", resultPreTax: "Antes de impuestos",
+                financeStructure: "Estructura Financiera", monthlyBreakdown: "Desglose Mensual (Neto) - Año 1",
+                loanTypeFixed: "Tasa Fija", loanTypeVar: "Variable", withAmortization: "Amortizando", withoutAmortization: "Sólo Intereses",
+                costsEst: "Costos Iniciales Est.", costsEstDesc: "Incl. registro de escritura y préstamo + tarifas.", taxDed: "Deducción Fiscal", ltv: "Ratio LTV",
+                insightNeg: "Impacto Negociación (-100k)", insightNegText: "Ahorro mensual si baja el precio", insightMonth: "mes",
+                insightDiff: "Delta Sólo Intereses", insightDiffText: "Ahorro durante periodo IO", toggleFixed: "Tasa Fija", toggleVar: "Variable",
+                loanLabelFixed: "Tasa Fija", loanLabelVar: "Variable", bankLoanLabel: "Préstamo Banco", totalCostLabel: "Reembolso Total",
+                totalCostDesc: "Total pagado en 30 años (Capital + Interés)", planTitle: "Plan de Pagos (Año a Año)", planYear: "Año", planMonthlyPre: "Mes Antes Imp.",
+                planMonthlyPost: "Mes Desp. Imp.", planStatus: "Estado (Hipoteca)", statusIO: "Sólo Intereses", statusRepay: "Reembolso", planInterest: "Interés Anual",
+                planInstallment: "Capital Anual", planDebt: "Deuda Final", planHouseVal: "Valor Est. Casa", planRealEquity: "Patrimonio Neto (VAN)",
+                showPlan: "Mostrar Plan", hidePlan: "Ocultar Plan", marketSection: "Desarrollo del Mercado",
+                labelAppreciation: "Apreciación Exp.", tipAppreciation: "Incremento porcentual anual estimado del valor de la vivienda.",
+                labelInflation: "Inflación", tipInflation: "Aumentos generales de precios. Se usa para ajustar el patrimonio futuro al 'dinero de hoy'.",
+                insightEquity: "Patrimonio Est. (10 años)", insightEquityDesc: "Valor menos deuda restante", labelKurs: "Tasa de Cambio (Kurs)",
+                warnKurs: "Precio de los bonos hipotecarios. Si es 98, recibes 98 kr por cada 100 kr de deuda. Debes pedir más prestado para cubrir la diferencia.",
+                disclaimer: "Esta herramienta no incluye impuestos a la propiedad.", labelPrincipal: "Capital (Deuda)", keyInsights: "Datos Clave",
+                tipBankInterest: "La tasa de interés del préstamo bancario (la parte entre el 80% de hipoteca y tu pago inicial).",
+                tipBankTerm: "Años para pagar el préstamo bancario. Menos años significa pagos mensuales más altos pero menos intereses totales."
+            },
+            tr: {
+                headerTitle: "Konut Ekonomisi Hesaplayıcı", headerSubtitle: "Pazarlık, peşinat ve kredi bileşimini simüle edin.",
+                sectionPurchase: "Satın Alma Durumu", labelPrice: "Konut Fiyatı", tipPrice: "Satıcı ile anlaşılan toplam satın alma fiyatı. Kredi hesaplamaları için temel oluşturur.",
+                labelDownPayment: "Peşinat", tipDownPayment: "Kendi birikimlerinizle ödediğiniz kısım. Danimarka'da genellikle en az %5 gereklidir.",
+                sectionLoanParams: "Kredi Parametreleri", labelMortgage: "Konut Kredisi (80%)", labelInterest: "Faiz Oranı", tipInterest: "Tahvil sahiplerine ödenen yıllık nominal faiz oranı.",
+                labelInterestOnly: "Sadece Faiz?", labelIOStart: "Başlangıç (Yıl)", tipIOStart: "Anapara ödemeyi bırakıp sadece faiz ödemeye başladığınız yıl.",
+                labelIODuration: "Süre (Yıl)", tipIODuration: "Sadece faiz ödediğiniz yıl sayısı. Standart maksimum 10 yıldır.",
+                labelBankLoan: "Banka Kredisi (Kalan)", labelDuration: "Vade", labelYears: "yıl", resultTitle: "Aylık Ödeme (Net)", resultPreTax: "Vergi öncesi",
+                financeStructure: "Finansman Yapısı", monthlyBreakdown: "Aylık Döküm (Net) - 1. Yıl",
+                loanTypeFixed: "Sabit Faiz", loanTypeVar: "Değişken", withAmortization: "Geri Ödemeli", withoutAmortization: "Sadece Faiz",
+                costsEst: "Tahmini Başlangıç Masrafları", costsEstDesc: "Tapu ve kredi tescili + ücretler dahil.", taxDed: "Vergi İndirimi", ltv: "Kredi/Değer Oranı",
+                insightNeg: "Pazarlık Etkisi (-100k)", insightNegText: "Fiyat düşerse aylık tasarruf", insightMonth: "ay",
+                insightDiff: "Sadece Faiz Farkı", insightDiffText: "Dönem içi tasarruf", toggleFixed: "Sabit Faiz", toggleVar: "Değişken",
+                loanLabelFixed: "Sabit Faiz", loanLabelVar: "Değişken", bankLoanLabel: "Banka Kredisi", totalCostLabel: "Toplam Geri Ödeme",
+                totalCostDesc: "30 yılda ödenen toplam (Anapara + Faiz)", planTitle: "Ödeme Planı (Yıllık)", planYear: "Yıl", planMonthlyPre: "Aylık (V.Ö.)",
+                planMonthlyPost: "Aylık (V.S.)", planStatus: "Durum", statusIO: "Sadece Faiz", statusRepay: "Geri Ödeme", planInterest: "Yıllık Faiz",
+                planInstallment: "Yıllık Anapara", planDebt: "Kalan Borç", planHouseVal: "Tahmini Değer", planRealEquity: "Net Değer (NBD)",
+                showPlan: "Planı Göster", hidePlan: "Planı Gizle", marketSection: "Piyasa Gelişimi",
+                labelAppreciation: "Beklenen Değer Artışı", tipAppreciation: "Konut değerindeki tahmini yıllık yüzdelik artış.",
+                labelInflation: "Enflasyon", tipInflation: "Genel fiyat artışları. Gelecekteki özsermayeyi bugünkü alım gücüne uyarlamak için kullanılır.",
+                insightEquity: "Tahmini Özsermaye (10 yıl)", insightEquityDesc: "Değer eksi kalan borç", labelKurs: "Döviz Kuru (Kurs)",
+                warnKurs: "İpotek tahvillerinin fiyatı. Kurs 98 ise, borçlandığınız her 100 kr için sadece 98 kr alırsınız. Farkı kapatmak için daha fazla borçlanmalısınız.",
+                disclaimer: "Bu araç emlak vergilerini içermez.", labelPrincipal: "Anapara (Borç)", keyInsights: "Temel Bulgular",
+                tipBankInterest: "Banka kredisi faiz oranı (%80 ipotek ile peşinat arasındaki kısım).",
+                tipBankTerm: "Banka kredisini geri ödeme süresi. Daha kısa vade, daha yüksek aylık ödeme ancak daha az toplam faiz demektir."
+            }
+        };
+
+        // --- Formatting Helpers ---
+        function formatMoney(val) {
+            // Ensure the value is a finite number before formatting
+            if (!isFinite(val) || isNaN(val)) return 'DKK 0'; 
+            return new Intl.NumberFormat(state.lang === 'da' ? 'da-DK' : 'en-US', { style: 'currency', currency: 'DKK', maximumFractionDigits: 0 }).format(val);
+        }
+        function formatNumber(val) {
+            return new Intl.NumberFormat(state.lang === 'da' ? 'da-DK' : 'en-US', { maximumFractionDigits: 1 }).format(val);
+        }
+        function formatSpace(val) {
+            // Simple space formatter for inputs (e.g., 5 000 000)
+            return val.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+        }
+
+        // --- Helper: Annuity Formula ---
+        function calculateAnnuityPayment(principal, annualRate, years) {
+            if (years <= 0 || principal <= 0) return 0;
+            if (annualRate === 0) return principal / (years * 12);
+            const r = annualRate / 100 / 12;
+            const n = years * 12;
+            // Ensure Math.pow result is not extremely close to 1, causing division by zero/NaN
+            const denominator = Math.pow(1 + r, n) - 1;
+            if (denominator === 0) return 0; // Prevent NaN
+            return principal * (r * Math.pow(1 + r, n)) / denominator;
+        }
+
+        // --- Core Calculation Function ---
+        function calculate() {
+            const t = translations[state.lang];
+
+            // Robust reading from DOM, defaulting to DEFAULTS if NaN
+            const housePrice = parseFloat(document.getElementById('housePrice').value) || DEFAULTS.housePrice; 
+            const downPayment = parseFloat(document.getElementById('downPayment').value) || DEFAULTS.downPayment; 
+            const appreciationRate = parseFloat(document.getElementById('appreciationRate').value) || DEFAULTS.appreciationRate;
+            const inflationRate = parseFloat(document.getElementById('inflationRate').value) || DEFAULTS.inflationRate;
+            const rkRate = parseFloat(document.getElementById('rkRate').value) || DEFAULTS.rkRateVar;
+            const rkKurs = parseFloat(document.getElementById('rkKurs').value) || DEFAULTS.rkKursVar;
+            const bankRate = parseFloat(document.getElementById('bankRate').value) || DEFAULTS.bankRate;
+            const bankTerm = parseFloat(document.getElementById('bankTerm').value) || DEFAULTS.bankTerm;
+            const rkIOStartYear = parseFloat(document.getElementById('rkIOStartYear').value) || DEFAULTS.rkIOStartYear;
+            const rkIODuration = parseFloat(document.getElementById('rkIODuration').value) || DEFAULTS.rkIODuration;
+            
+            // Ensure positive base price for market calculations (Fix for Est. House Value)
+            if (housePrice <= 0) {
+                 // Return safe defaults if the base price is zero or negative
+                return {
+                    rkCashAmount: 0, rkPrincipalDebt: 0, bankLoanAmount: 0, 
+                    rkMonthlyPreTax: 0, rkMonthlyPostTax: 0, bankMonthlyPreTax: 0, bankMonthlyPostTax: 0,
+                    totalMonthlyPreTax: 0, totalMonthlyPostTax: 0, ltv: 0, totalPaidPreTax: 0,
+                    yearlySchedule: [], equity10Years: 0, calculatedStartCosts: 0
+                };
+            }
+            
+            // Fixed bidragssats (simplified)
+            const rkBidrag = state.loanType === 'fixed' ? DEFAULTS.rkBidragFixed : DEFAULTS.rkBidragVar;
+
+            // 1. Costs (Dynamically calculated based on price)
+            const skodeCost = 1850 + (housePrice * 0.006); // Deed registration
+            const bankFees = 15000; // Estimated fixed bank/case fees
+            const totalFundingNeededWithoutLoanCosts = housePrice + skodeCost + bankFees - downPayment;
+
+            // Calculate loan registration cost (1.45% of total loan amount)
+            let totalLoanAmount = Math.max(0, totalFundingNeededWithoutLoanCosts) + 10000; // Start guess
+            for (let i = 0; i < 5; i++) {
+                const loanRegCost = 1850 + (totalLoanAmount * 0.0145);
+                totalLoanAmount = Math.max(0, totalFundingNeededWithoutLoanCosts) + loanRegCost;
+            }
+            const calculatedStartCosts = totalLoanAmount - totalFundingNeededWithoutLoanCosts;
+
+            // 2. Loans Allocation
+            const rkLimit = housePrice * 0.80;
+            const totalCashNeeded = housePrice + calculatedStartCosts - downPayment;
+            
+            // RK Loan is the minimum of the 80% limit OR the total cash needed.
+            const rkCashAmount = Math.max(0, Math.min(rkLimit, totalCashNeeded));
+            
+            // Bank Loan is the remainder
+            let bankLoanAmount = Math.max(0, totalCashNeeded - rkCashAmount);
+
+            // 3. RK Principal (Debt after Kurstab)
+            const rkPrincipalDebt = rkCashAmount / (rkKurs / 100);
+            
+            // 4. Annuity Rates and Payments
+            const rkAnnualRatePct = rkRate + rkBidrag;
+            const rkMonthlyRate = rkAnnualRatePct / 100 / 12;
+            const bankAnnualRatePct = bankRate;
+            const bankMonthlyRate = bankAnnualRatePct / 100 / 12;
+
+            
+            // --- RK Year 1 Snapshot ---
+            const isYear1IO = state.rkInterestOnly && (1 >= rkIOStartYear && 1 < (rkIOStartYear + rkIODuration));
+            
+            let rkMonthlyPreTax = 0;
+            let rkMonthlyInterestY1 = rkPrincipalDebt * rkMonthlyRate;
+            
+            if (rkPrincipalDebt > 0) {
+                if (isYear1IO) {
+                    rkMonthlyPreTax = rkMonthlyInterestY1;
+                } else {
+                    rkMonthlyPreTax = calculateAnnuityPayment(rkPrincipalDebt, rkAnnualRatePct, 30);
+                }
+            }
+            const rkMonthlyPostTax = rkMonthlyPreTax - (rkMonthlyInterestY1 * TAX_DEDUCTION_RATE);
+
+            // Bank Monthly Y1
+            let bankMonthlyPreTax = 0;
+            let bankMonthlyInterestY1 = 0;
+            if (bankLoanAmount > 0) {
+                bankMonthlyInterestY1 = bankLoanAmount * bankMonthlyRate;
+                bankMonthlyPreTax = calculateAnnuityPayment(bankLoanAmount, bankAnnualRatePct, bankTerm);
+            }
+            const bankMonthlyPostTax = bankMonthlyPreTax - (bankMonthlyInterestY1 * TAX_DEDUCTION_RATE);
+
+            const totalMonthlyPreTax = rkMonthlyPreTax + bankMonthlyPreTax;
+            const totalMonthlyPostTax = rkMonthlyPostTax + bankMonthlyPostTax;
+            const ltv = ((rkCashAmount + bankLoanAmount) / housePrice) * 100;
+
+            // --- Full Schedule Simulation ---
+            let schedule = [];
+            let rkBalance = rkPrincipalDebt;
+            let bankBalance = bankLoanAmount;
+            let totalPaidPreTax = 0;
+            
+            const startIOMonth = (rkIOStartYear - 1) * 12 + 1;
+            const endIOMonth = startIOMonth + (rkIODuration * 12) - 1;
+
+            for (let month = 1; month <= 360; month++) {
+                const remainingMonths = 360 - month + 1;
+
+                // RK Logic
+                let rkPmt = 0;
+                let rkInt = rkBalance * rkMonthlyRate;
+                let rkPrinc = 0;
+                
+                const isIOMonth = state.rkInterestOnly && (month >= startIOMonth && month <= endIOMonth);
+
+                if (rkBalance > 0) {
+                    if (isIOMonth) {
+                        rkPmt = rkInt;
+                        rkPrinc = 0;
+                    } else {
+                        const remainingTermYears = remainingMonths / 12;
+                        rkPmt = calculateAnnuityPayment(rkBalance, rkAnnualRatePct, remainingTermYears);
+                        rkPrinc = rkPmt - rkInt;
+                    }
+                }
+                
+                if (rkPrinc > rkBalance) {
+                    rkPrinc = rkBalance;
+                    rkPmt = rkPrinc + rkInt;
+                }
+
+                rkBalance -= rkPrinc;
+                if (rkBalance < 0) rkBalance = 0;
+
+                // Bank Logic
+                let bankPmt = 0;
+                let bankInt = bankBalance * bankMonthlyRate;
+                let bankPrinc = 0;
+
+                if (bankBalance > 0 && month <= bankTerm * 12) {
+                    bankPmt = calculateAnnuityPayment(bankLoanAmount, bankAnnualRatePct, bankTerm);
+                    bankPrinc = bankPmt - bankInt;
+                }
+                
+                if (bankPrinc > bankBalance) {
+                    bankPrinc = bankBalance;
+                    bankPmt = bankPrinc + bankInt;
+                }
+                bankBalance -= bankPrinc;
+                if (bankBalance < 0) bankBalance = 0;
+
+                const monthlyTotalPreTax = rkPmt + bankPmt;
+                const monthlyTotalInterest = rkInt + bankInt;
+                const monthlyTotalPrincipal = rkPrinc + bankPrinc;
+                const monthlyTaxDed = monthlyTotalInterest * TAX_DEDUCTION_RATE;
+                const monthlyTotalNet = monthlyTotalPreTax - monthlyTaxDed;
+
+                totalPaidPreTax += monthlyTotalPreTax;
+                
+                schedule.push({
+                    month,
+                    year: Math.ceil(month / 12),
+                    monthlyTotalPreTax, 
+                    totalNet: monthlyTotalNet,
+                    totalInterest: monthlyTotalInterest,
+                    totalPrincipal: monthlyTotalPrincipal,
+                    rkBalance,
+                    bankBalance,
+                    status: isIOMonth ? t.statusIO : t.statusRepay
+                });
+            }
+
+            const yearlySchedule = [];
+            let equity10Years = 0;
+
+            for (let y = 1; y <= 30; y++) {
+                const monthsInYear = schedule.filter(m => m.year === y);
+                if (monthsInYear.length === 0) continue;
+                
+                const sumPaymentNet = monthsInYear.reduce((acc, curr) => acc + curr.totalNet, 0);
+                const sumPaymentPre = monthsInYear.reduce((acc, curr) => acc + curr.monthlyTotalPreTax, 0);
+                const sumInterest = monthsInYear.reduce((acc, curr) => acc + curr.totalInterest, 0);
+                const sumPrincipal = monthsInYear.reduce((acc, curr) => acc + curr.totalPrincipal, 0);
+                
+                const avgMonthlyNet = sumPaymentNet / monthsInYear.length;
+                const avgMonthlyPre = sumPaymentPre / monthsInYear.length;
+
+                const endDebt = monthsInYear[monthsInYear.length - 1].rkBalance + monthsInYear[monthsInYear.length - 1].bankBalance;
+                
+                // Estimated House Value calculation is safe now due to early housePrice check
+                const estimatedHousePrice = housePrice * Math.pow(1 + appreciationRate/100, y);
+                const nominalEquity = estimatedHousePrice - endDebt;
+                const realEquity = nominalEquity / Math.pow(1 + inflationRate/100, y);
+
+                const status = monthsInYear[0].status;
+                
+                if (y === 10) equity10Years = nominalEquity;
+
+                yearlySchedule.push({
+                    year: y,
+                    avgMonthlyNet,
+                    avgMonthlyPre,
+                    sumInterest,
+                    sumPrincipal,
+                    debt: endDebt,
+                    estHousePrice: estimatedHousePrice, // FIX: Correct variable name
+                    realEquity,
+                    status
+                });
+            }
+
+            return {
+                rkCashAmount, rkPrincipalDebt, bankLoanAmount, rkMonthlyPreTax, rkMonthlyPostTax,
+                bankMonthlyPreTax, bankMonthlyPostTax, totalMonthlyPreTax, totalMonthlyPostTax,
+                ltv, totalPaidPreTax, yearlySchedule, equity10Years, calculatedStartCosts
+            };
+        }
+
+        // --- Rendering Functions ---
+
+        /** Renders the main header and language selector. */
+        function renderHeader() {
+            const t = translations[state.lang];
+            const headerHtml = `
+                <div class="text-center md:text-left">
+                    <h1 class="text-3xl font-bold text-slate-900 flex items-center justify-center md:justify-start gap-3">
+                        <i data-lucide="home" class="w-8 h-8 text-blue-600"></i>
+                        ${t.headerTitle}
+                    </h1>
+                    <p class="text-slate-500 mt-2 text-sm max-w-lg">
+                        ${t.headerSubtitle}
+                    </p>
+                </div>
+                <div class="flex gap-2">
+                    ${[
+                        { code: 'en', flag: '🇺🇸', label: 'English' },
+                        { code: 'da', flag: '🇩🇰', label: 'Dansk' },
+                        { code: 'es', flag: '🇪🇸', label: 'Español' },
+                        { code: 'tr', flag: '🇹🇷', label: 'Türkçe' }
+                    ].map(l => `
+                        <button 
+                            onclick="setLanguage('${l.code}')"
+                            class="flex flex-col items-center justify-center w-16 h-14 border rounded-lg shadow-sm transition-all duration-200 ${state.lang === l.code ? 'bg-blue-50 border-blue-500 ring-1 ring-blue-500' : 'bg-white border-slate-200 hover:bg-slate-50'}"
+                        >
+                            <span class="text-xl leading-none mb-1">${l.flag}</span>
+                            <span class="text-[10px] font-medium ${state.lang === l.code ? 'text-blue-700' : 'text-slate-500'}">${l.label}</span>
+                        </button>
+                    `).join('')}
+                </div>
+            `;
+            document.getElementById('header').innerHTML = headerHtml;
+            lucide.createIcons(); // Re-render Lucide icons
+        }
+
+        /** Renders a single slider control component. */
+        function renderSliderControl(id, label, value, min, max, step, unit, tooltip, defaultValue, largeStep) {
+            const t = translations[state.lang];
+            const showReset = value !== defaultValue;
+
+            // Determine if using space separator
+            const isMoney = unit === ' kr';
+            const displayValue = isMoney ? formatSpace(value) : value;
+
+            let extraButtons = '';
+            if (largeStep) {
+                extraButtons = `
+                    <button 
+                        onclick="adjustSlider('${id}', -${largeStep})"
+                        class="w-8 h-8 flex items-center justify-center rounded-md bg-slate-200 hover:bg-slate-300 text-slate-700 transition-colors active:scale-95 font-bold"
+                        aria-label="Decrease Large"
+                        title="Decrease by ${formatSpace(largeStep)}"
+                    >
+                        --
+                    </button>
+                `;
+            }
+
+            let extraButtonsRight = '';
+            if (largeStep) {
+                extraButtonsRight = `
+                    <button 
+                        onclick="adjustSlider('${id}', ${largeStep})"
+                        class="w-8 h-8 flex items-center justify-center rounded-md bg-slate-200 hover:bg-slate-300 text-slate-700 transition-colors active:scale-95 font-bold"
+                        aria-label="Increase Large"
+                        title="Increase by ${formatSpace(largeStep)}"
+                    >
+                        ++
+                    </button>
+                `;
+            }
+
+            return `
+                <div class="mb-5 last:mb-0 relative group">
+                    <div class="flex justify-between text-sm mb-1.5">
+                        <div class="flex items-center gap-1.5">
+                            <label for="${id}" class="text-slate-700 font-medium cursor-help" title="${tooltip}">
+                                ${label}
+                            </label>
+                            <div class="group/tooltip relative">
+                                <i data-lucide="help-circle" class="w-3.5 h-3.5 text-slate-400 cursor-help hover:text-blue-500 transition-colors"></i>
+                                <div class="absolute bottom-full left-0 mb-2 w-64 p-3 bg-slate-800 text-white text-xs rounded-lg shadow-xl hidden group-hover/tooltip:block z-20 pointer-events-none leading-relaxed border border-slate-700">
+                                    ${tooltip}
+                                    <div class="absolute top-full left-1.5 -mt-1 w-2 h-2 bg-slate-800 transform rotate-45 border-r border-b border-slate-700"></div>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="flex items-center gap-2">
+                            ${showReset ? `
+                                <button 
+                                    onclick="resetValue('${id}', ${defaultValue})"
+                                    class="text-[10px] flex items-center gap-1 text-slate-400 hover:text-blue-600 transition-colors uppercase tracking-wider font-semibold"
+                                    title="Reset to ${defaultValue}${unit}"
+                                >
+                                    <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
+                                </button>
+                            ` : ''}
+                            <span id="${id}-value" class="font-mono font-medium text-slate-900">
+                                ${displayValue}${unit}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        ${extraButtons}
+                        <button 
+                            onclick="adjustSlider('${id}', -${step})"
+                            class="w-8 h-8 flex items-center justify-center rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors active:scale-95"
+                            aria-label="Decrease"
+                        >
+                            <i data-lucide="minus" class="w-4 h-4"></i>
+                        </button>
+                        <input 
+                            type="range" id="${id}" min="${min}" max="${max}" step="${step}" 
+                            value="${value}" oninput="updateState('${id}', this.value); calculateAndRender()"
+                            class="flex-1 h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600"
+                        />
+                        <button 
+                            onclick="adjustSlider('${id}', ${step})"
+                            class="w-8 h-8 flex items-center justify-center rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors active:scale-95"
+                            aria-label="Increase"
+                        >
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                        </button>
+                        ${extraButtonsRight}
+                    </div>
+                </div>
+            `;
+        }
+
+        /** Renders the controls column. */
+        function renderControls() {
+            const t = translations[state.lang];
+            const controlsHtml = `
+                <!-- Negotiation Card -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <div class="flex items-center gap-2 mb-4 text-blue-800 font-semibold border-b pb-2 border-slate-100">
+                        <i data-lucide="calculator" class="w-5 h-5"></i>
+                        <span>${t.sectionPurchase}</span>
+                    </div>
+                    
+                    ${renderSliderControl('housePrice', t.labelPrice, state.housePrice, 1000000, 10000000, 5000, ' kr', t.tipPrice, DEFAULTS.housePrice, 50000)}
+                    ${renderSliderControl('downPayment', t.labelDownPayment, state.downPayment, 100000, 5000000, 5000, ' kr', t.tipDownPayment, DEFAULTS.downPayment, 50000)}
+
+                    <!-- Market Assumptions -->
+                    <div class="pt-4 border-t border-slate-100 space-y-2 mt-4">
+                        <div class="flex items-center gap-2 text-slate-500 font-medium text-sm mb-4">
+                            <i data-lucide="trending-up" class="w-4 h-4"></i> ${t.marketSection}
+                        </div>
+                        ${renderSliderControl('appreciationRate', t.labelAppreciation, state.appreciationRate, 0, 6, 0.5, '%', t.tipAppreciation, DEFAULTS.appreciationRate)}
+                        ${renderSliderControl('inflationRate', t.labelInflation, state.inflationRate, 0, 5, 0.5, '%', t.tipInflation, DEFAULTS.inflationRate)}
+                    </div>
+                </div>
+
+                <!-- Loan Settings Card -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <div class="flex items-center justify-between mb-4 border-b pb-2 border-slate-100">
+                        <div class="flex items-center gap-2 text-purple-800 font-semibold">
+                            <i data-lucide="percent" class="w-5 h-5"></i>
+                            <span>${t.sectionLoanParams}</span>
+                        </div>
+                    </div>
+                    
+                    <div class="space-y-6">
+                        <!-- Realkredit Settings -->
+                        <div class="bg-slate-50 p-4 rounded-lg transition-colors border border-transparent hover:border-purple-100">
+                            <div class="flex justify-between items-center mb-4">
+                                <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">${t.labelMortgage}</span>
+                                <div class="flex bg-slate-200 rounded-md p-1">
+                                    <button 
+                                        onclick="setLoanType('variable')"
+                                        class="px-2 py-0.5 text-xs rounded transition-all ${state.loanType === 'variable' ? 'bg-white shadow text-slate-800' : 'text-slate-500 hover:text-slate-700'}"
+                                    >
+                                        ${t.toggleVar}
+                                    </button>
+                                    <button 
+                                        onclick="setLoanType('fixed')"
+                                        class="px-2 py-0.5 text-xs rounded transition-all ${state.loanType === 'fixed' ? 'bg-white shadow text-slate-800' : 'text-slate-500 hover:text-slate-700'}"
+                                    >
+                                        ${t.toggleFixed}
+                                    </button>
+                                </div>
+                            </div>
+
+                            ${renderSliderControl('rkRate', t.labelInterest, state.rkRate, 0, 10, 0.05, '%', t.tipInterest, state.loanType === 'fixed' ? DEFAULTS.rkRateFixed : DEFAULTS.rkRateVar)}
+                            ${renderSliderControl('rkKurs', t.labelKurs, state.rkKurs, 90, 100, 0.1, '', t.warnKurs, state.loanType === 'fixed' ? DEFAULTS.rkKursFixed : DEFAULTS.rkKursVar)}
+
+                            <div class="flex items-center justify-between pt-3 border-t border-slate-200 mt-3 mb-3">
+                                <label class="text-sm flex items-center gap-1 font-medium text-slate-700">
+                                    ${t.labelInterestOnly}
+                                </label>
+                                <button 
+                                    onclick="toggleInterestOnly()"
+                                    class="w-12 h-6 rounded-full p-1 transition-colors duration-200 ease-in-out ${state.rkInterestOnly ? 'bg-purple-600' : 'bg-gray-300'}"
+                                >
+                                    <div class="bg-white w-4 h-4 rounded-full shadow-md transform transition-transform duration-200 ease-in-out ${state.rkInterestOnly ? 'translate-x-6' : 'translate-x-0'}"></div>
+                                </button>
+                            </div>
+                            
+                            <div id="io-controls" class="${state.rkInterestOnly ? 'io-active' : 'io-inactive'} bg-white p-3 rounded border border-purple-100 space-y-4">
+                                ${renderSliderControl('rkIOStartYear', t.labelIOStart, state.rkIOStartYear, 1, 30, 1, '', t.tipIOStart, DEFAULTS.rkIOStartYear)}
+                                ${renderSliderControl('rkIODuration', t.labelIODuration, state.rkIODuration, 1, 10, 1, '', t.tipIODuration, DEFAULTS.rkIODuration)}
+                            </div>
+                        </div>
+
+                        <!-- Bank Loan Settings -->
+                        <div class="bg-slate-50 p-4 rounded-lg border border-transparent hover:border-purple-100">
+                            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-4">${t.labelBankLoan}</span>
+                            <div class="space-y-4">
+                                ${renderSliderControl('bankRate', t.labelInterest, state.bankRate, 0, 6, 0.25, '%', t.tipBankInterest, DEFAULTS.bankRate)}
+                                ${renderSliderControl('bankTerm', t.labelDuration, state.bankTerm, 5, 30, 1, ` ${t.labelYears}`, t.tipBankTerm, DEFAULTS.bankTerm)}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.getElementById('controls-column').innerHTML = controlsHtml;
+            lucide.createIcons();
+        }
+
+        /** Renders the results column (main payment, breakdown, insights). */
+        function renderResults(calc) {
+            const t = translations[state.lang];
+            
+            // Calculate hypothetical negotiation saving
+            const negPrice = state.housePrice - 100000;
+            const negCalc = calculateForPrice(negPrice);
+            const negotiationSaving = calc.totalMonthlyPostTax - negCalc.totalMonthlyPostTax;
+
+            // Calculate IO Delta
+            let ioDeltaHtml = '';
+            if (!state.rkInterestOnly) {
+                ioDeltaHtml = `<span class="text-2xl font-bold text-slate-400">N/A</span>`;
+            } else {
+                let ioDelta = 0;
+                if (calc.rkPrincipalDebt > 0.1) {
+                    const rkAnnualRatePct = state.rkRate + (state.loanType === 'fixed' ? DEFAULTS.rkBidragFixed : DEFAULTS.rkBidragVar);
+                    const rkMonthlyRate = rkAnnualRatePct / 100 / 12;
+                    const rkMonthlyAmortizing = calculateAnnuityPayment(calc.rkPrincipalDebt, rkAnnualRatePct, 30);
+                    const rkMonthlyAmortizingInterest = calc.rkPrincipalDebt * rkMonthlyRate;
+                    const rkMonthlyAmortizingNet = rkMonthlyAmortizing - (rkMonthlyAmortizingInterest * TAX_DEDUCTION_RATE);
+                    ioDelta = rkMonthlyAmortizingNet - calc.rkMonthlyPostTax;
+                }
+                ioDeltaHtml = `
+                    <div class="text-3xl font-bold text-blue-700 mt-2">
+                        ${formatMoney(Math.abs(ioDelta))}
+                        <span class="text-sm font-medium text-blue-600 ml-1">/${t.insightMonth}</span>
+                    </div>
+                `;
+            }
+
+            // Pie Chart Data
+            const totalCost = state.housePrice + calc.calculatedStartCosts;
+            const pctDown = (state.downPayment / totalCost) * 100;
+            const pctRK = (calc.rkCashAmount / totalCost) * 100;
+            const pctBank = (calc.bankLoanAmount / totalCost) * 100;
+            
+            const resultsHtml = `
+                <!-- Main Monthly Cost Card -->
+                <div class="bg-white rounded-xl shadow-lg border border-blue-100 overflow-hidden">
+                    <div class="bg-gradient-to-r from-blue-600 to-blue-700 p-6 text-white relative">
+                        <h2 class="text-lg font-medium opacity-90">${t.resultTitle}</h2>
+                        <div class="text-5xl font-bold mt-2">
+                            ${formatMoney(calc.totalMonthlyPostTax)}
+                        </div>
+                        <div class="text-sm opacity-75 mt-1">
+                            ${t.resultPreTax}: ${formatMoney(calc.totalMonthlyPreTax)}
+                        </div>
+                    </div>
+                    
+                    <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <!-- Financing Structure (Pie Chart) -->
+                        <div>
+                            <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-4">${t.financeStructure}</h3>
+                            <div class="flex flex-col sm:flex-row items-center gap-6">
+                                <div class="relative w-32 h-32 rounded-full shadow-inner border-4 border-white shrink-0"
+                                    style="background: conic-gradient(
+                                        #22c55e 0% ${pctDown}%, 
+                                        #3b82f6 ${pctDown}% ${pctDown + pctRK}%, 
+                                        #a855f7 ${pctDown + pctRK}% 100%
+                                    );">
+                                </div>
+                                
+                                <div class="space-y-2 text-sm w-full">
+                                    <div class="flex justify-between items-center">
+                                        <div class="flex items-center gap-2">
+                                            <div class="w-3 h-3 rounded-full bg-blue-500"></div>
+                                            <div class="flex flex-col">
+                                                <span>${t.labelMortgage}</span>
+                                                <span class="text-[10px] text-slate-400">
+                                                    ${t.labelPrincipal}: ${formatMoney(calc.rkPrincipalDebt)}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <span class="font-bold">${formatMoney(calc.rkCashAmount)}</span>
+                                    </div>
+                                    <div class="flex justify-between items-center">
+                                        <div class="flex items-center gap-2">
+                                            <div class="w-3 h-3 rounded-full bg-purple-500"></div>
+                                            <span>${t.bankLoanLabel}</span>
+                                        </div>
+                                        <span class="font-bold">${formatMoney(calc.bankLoanAmount)}</span>
+                                    </div>
+                                    <div class="flex justify-between items-center">
+                                        <div class="flex items-center gap-2">
+                                            <div class="w-3 h-3 rounded-full bg-green-500"></div>
+                                            <span>${t.labelDownPayment}</span>
+                                        </div>
+                                        <span class="font-bold">${formatMoney(state.downPayment)}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Monthly Cost Breakdown -->
+                        <div>
+                            <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wide mb-4">${t.monthlyBreakdown}</h3>
+                            <div class="space-y-3">
+                                <div class="bg-slate-50 p-3 rounded-lg border border-slate-100 flex justify-between items-center">
+                                    <div>
+                                        <div class="font-medium text-slate-800 flex items-center gap-2">
+                                            Realkredit
+                                            <span class="text-[10px] px-1.5 py-0.5 rounded uppercase tracking-wider ${state.loanType === 'fixed' ? 'bg-indigo-100 text-indigo-700' : 'bg-blue-100 text-blue-700'}">
+                                                ${state.loanType === 'fixed' ? t.loanLabelFixed : t.loanLabelVar}
+                                            </span>
+                                        </div>
+                                        <div class="text-xs text-slate-500 mt-0.5">
+                                            ${state.rkInterestOnly ? t.withoutAmortization : t.withAmortization} • ${state.rkRate}% ${t.labelInterest}
+                                        </div>
+                                    </div>
+                                    <div class="text-right">
+                                        <div class="font-bold text-blue-700">${formatMoney(calc.rkMonthlyPostTax)}</div>
+                                    </div>
+                                </div>
+
+                                <div class="bg-slate-50 p-3 rounded-lg border border-slate-100 flex justify-between items-center">
+                                    <div>
+                                        <div class="font-medium text-slate-800">${t.bankLoanLabel}</div>
+                                        <div class="text-xs text-slate-500 mt-0.5">
+                                            ${state.bankTerm} ${t.labelYears} • ${state.bankRate}% ${t.labelInterest}
+                                        </div>
+                                    </div>
+                                    <div class="text-right">
+                                        <div class="font-bold text-purple-700">${formatMoney(calc.bankMonthlyPostTax)}</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Footer Strip -->
+                    <div class="bg-slate-50 p-4 border-t border-slate-100 text-sm text-slate-500 flex flex-wrap gap-4 justify-center md:justify-start">
+                        <div class="flex items-center gap-1 group relative cursor-help">
+                            <i data-lucide="info" class="w-4 h-4"></i>
+                            <span class="border-b border-dotted border-slate-400">
+                                ${t.costsEst}: ${formatMoney(calc.calculatedStartCosts)}
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <i data-lucide="trending-down" class="w-4 h-4"></i>
+                            ${t.taxDed}: ${TAX_DEDUCTION_RATE * 100}%
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <i data-lucide="dollar-sign" class="w-4 h-4"></i>
+                            ${t.ltv}: ${formatNumber(calc.ltv)}%
+                        </div>
+                    </div>
+                </div>
+
+                <!-- KEY INSIGHTS - Expanded Grid -->
+                <div class="flex-1 flex flex-col gap-6">
+                    <div class="flex items-center gap-2 text-slate-700 font-bold text-lg px-2">
+                        <i data-lucide="star" class="w-5 h-5 text-yellow-500 fill-yellow-500"></i>
+                        ${t.keyInsights}
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 flex-1">
+                        
+                        <!-- Negotiation Impact -->
+                        <div class="bg-green-50 p-5 rounded-xl border border-green-100 flex flex-col justify-between">
+                            <div>
+                                <h3 class="text-green-800 font-semibold flex items-center gap-2 mb-2">
+                                    <i data-lucide="briefcase" class="w-5 h-5"></i>
+                                    ${t.insightNeg}
+                                </h3>
+                                <p class="text-sm text-green-700 mb-2">${t.insightNegText}</p>
+                            </div>
+                            <div>
+                                <div class="text-3xl font-bold text-green-700">
+                                    ${formatMoney(negotiationSaving)}
+                                    <span class="text-sm font-medium text-green-600 ml-1">/${t.insightMonth}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Total Repayment -->
+                        <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 shadow-md flex flex-col justify-between text-white">
+                            <div>
+                                <h3 class="text-yellow-400 font-semibold flex items-center gap-2 mb-2">
+                                    <i data-lucide="piggy-bank" class="w-5 h-5"></i>
+                                    ${t.totalCostLabel}
+                                </h3>
+                                <p class="text-sm text-slate-300">${t.totalCostDesc}</p>
+                            </div>
+                            <div class="text-3xl font-bold text-white mt-4">
+                                ${formatMoney(calc.totalPaidPreTax)}
+                            </div>
+                        </div>
+
+                        <!-- Future Equity -->
+                        <div class="bg-indigo-50 p-5 rounded-xl border border-indigo-100 flex flex-col justify-between">
+                            <div>
+                                <h3 class="text-indigo-800 font-semibold flex items-center gap-2 mb-2">
+                                    <i data-lucide="trending-up" class="w-5 h-5"></i>
+                                    ${t.insightEquity}
+                                </h3>
+                                <p class="text-sm text-indigo-600 mb-1">${t.insightEquityDesc}</p>
+                                <span class="text-xs text-indigo-400 bg-indigo-100 px-2 py-0.5 rounded-full inline-block">
+                                    v/ ${state.appreciationRate}% ${t.labelAppreciation}
+                                </span>
+                            </div>
+                            <div class="text-3xl font-bold text-indigo-700 mt-2">
+                                ${formatMoney(calc.equity10Years)}
+                            </div>
+                        </div>
+
+                        <!-- Interest Only Difference -->
+                        <div class="bg-blue-50 p-5 rounded-xl border border-blue-100 flex flex-col justify-between">
+                            <div>
+                                <h3 class="text-blue-800 font-semibold flex items-center gap-2 mb-2">
+                                    <i data-lucide="activity" class="w-5 h-5"></i>
+                                    ${t.insightDiff}
+                                </h3>
+                                <p class="text-sm text-blue-600">${t.insightDiffText}</p>
+                            </div>
+                            ${ioDeltaHtml}
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.getElementById('results-column').innerHTML = resultsHtml;
+            lucide.createIcons();
+        }
+
+        /** Renders the full payment plan table. */
+        function renderPaymentPlan(calc) {
+            const t = translations[state.lang];
+            const tableRows = calc.yearlySchedule.map((row) => `
+                <tr class="hover:bg-slate-50 transition-colors">
+                    <td class="px-6 py-4 font-medium text-slate-900">${row.year}</td>
+                    <td class="px-6 py-4">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+                            row.status === t.statusIO 
+                            ? 'bg-amber-100 text-amber-800' 
+                            : 'bg-green-100 text-green-800'
+                        }">
+                            ${row.status}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 text-slate-600 whitespace-nowrap">${formatMoney(row.avgMonthlyPre)}</td>
+                    <td class="px-6 py-4 bg-blue-50/50 text-blue-700 font-bold border-x border-blue-100/50 whitespace-nowrap">${formatMoney(row.avgMonthlyNet)}</td>
+                    <td class="px-6 py-4 text-slate-500 hidden xl:table-cell whitespace-nowrap">${formatMoney(row.sumInterest)}</td>
+                    <td class="px-6 py-4 text-green-600 hidden xl:table-cell whitespace-nowrap">${formatMoney(row.sumPrincipal)}</td>
+                    <td class="px-6 py-4 text-slate-500 whitespace-nowrap">${formatMoney(row.debt)}</td>
+                    <td class="px-6 py-4 text-indigo-600 font-medium bg-indigo-50/30 whitespace-nowrap">${formatSpace(Math.round(row.estHousePrice))}</td>
+                    <td class="px-6 py-4 text-emerald-600 font-bold bg-emerald-50/30 whitespace-nowrap">${formatMoney(row.realEquity)}</td>
+                </tr>
+            `).join('');
+
+            const planHtml = `
+                <button 
+                    onclick="togglePlanVisibility()"
+                    class="w-full flex items-center justify-between p-4 bg-slate-50 hover:bg-slate-100 transition-colors text-left"
+                >
+                    <div class="flex items-center gap-2 font-semibold text-slate-700">
+                        <i data-lucide="table" class="w-5 h-5"></i>
+                        ${t.planTitle}
+                    </div>
+                    <div class="text-sm text-blue-600 font-medium">
+                        ${state.showPlan ? t.hidePlan : t.showPlan}
+                    </div>
+                </button>
+                
+                <div id="payment-table-wrapper" class="table-container ${state.showPlan ? 'io-active' : 'io-inactive'} p-0">
+                    <table class="min-w-full text-sm text-left border-collapse">
+                        <thead class="bg-slate-50 text-slate-500 uppercase text-xs sticky top-0">
+                            <tr>
+                                <th class="px-6 py-4 whitespace-nowrap">${t.planYear}</th>
+                                <th class="px-6 py-4 whitespace-nowrap">${t.planStatus}</th>
+                                <th class="px-6 py-4 whitespace-nowrap">${t.planMonthlyPre}</th>
+                                <th class="px-6 py-4 bg-blue-50 text-blue-800 font-semibold border-x border-blue-100 whitespace-nowrap">${t.planMonthlyPost}</th>
+                                <th class="px-6 py-4 hidden xl:table-cell whitespace-nowrap">${t.planInterest}</th>
+                                <th class="px-6 py-4 hidden xl:table-cell whitespace-nowrap">${t.planInstallment}</th>
+                                <th class="px-6 py-4 whitespace-nowrap">${t.planDebt}</th>
+                                <th class="px-6 py-4 text-indigo-600 bg-indigo-50/30 whitespace-nowrap">${t.planHouseVal}</th>
+                                <th class="px-6 py-4 text-emerald-600 bg-emerald-50/30 whitespace-nowrap">${t.planRealEquity}</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            ${tableRows}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+            document.getElementById('payment-plan-container').innerHTML = planHtml;
+            lucide.createIcons();
+        }
+
+        // --- Controller/Action Functions ---
+
+        /** Updates the state from an input ID. */
+        function updateState(id, value) {
+            const numValue = parseFloat(value);
+            
+            // Update the display span next to the slider
+            const displaySpan = document.getElementById(id + '-value');
+            if (displaySpan) {
+                // Determine unit based on ID
+                let unit = '';
+                if (id.includes('Rate') || id.includes('Bidrag')) unit = '%';
+                if (id.includes('Price') || id.includes('Payment')) unit = ' kr';
+                if (id.includes('Term') || id.includes('Year') || id.includes('Duration')) unit = '';
+
+                let displayVal = numValue;
+                if (unit === ' kr') {
+                    displayVal = formatSpace(numValue);
+                }
+
+                displaySpan.textContent = displayVal + unit;
+            }
+
+            // Update global state object
+            if (id in state) {
+                state[id] = numValue;
+            }
+        }
+
+        /** Adjusts slider value by step. */
+        function adjustSlider(id, step) {
+            const input = document.getElementById(id);
+            if (!input) return;
+            let currentValue = parseFloat(input.value);
+            let newValue = currentValue + step;
+
+            // Clamp the value to min/max
+            const min = parseFloat(input.min);
+            const max = parseFloat(input.max);
+            newValue = Math.min(max, Math.max(min, newValue));
+
+            input.value = newValue;
+            updateState(id, newValue);
+            calculateAndRender();
+        }
+
+        /** Resets slider value to default. */
+        function resetValue(id, defaultValue) {
+            const input = document.getElementById(id);
+            if (!input) return;
+
+            input.value = defaultValue;
+            updateState(id, defaultValue);
+            calculateAndRender();
+        }
+
+        /** Toggles interest-only status. */
+        function toggleInterestOnly() {
+            state.rkInterestOnly = !state.rkInterestOnly;
+            calculateAndRender();
+        }
+        
+        /** Toggles plan visibility. */
+        function togglePlanVisibility() {
+            state.showPlan = !state.showPlan;
+            calculateAndRender();
+        }
+
+        /** Changes language and re-renders all UI elements. */
+        function setLanguage(newLang) {
+            state.lang = newLang;
+            calculateAndRender();
+        }
+
+        /** Changes loan type and resets RK parameters to their defaults. */
+        function setLoanType(newType) {
+            state.loanType = newType;
+            if (newType === 'fixed') {
+                state.rkRate = DEFAULTS.rkRateFixed;
+                state.rkKurs = DEFAULTS.rkKursFixed;
+            } else {
+                state.rkRate = DEFAULTS.rkRateVar;
+                state.rkKurs = DEFAULTS.rkKursVar;
+            }
+            calculateAndRender();
+        }
+
+        // --- Helper function for Negotiation Impact calculation ---
+        function calculateForPrice(price) {
+            const tempState = { ...state, housePrice: price };
+            
+            if (price <= 0) return { totalMonthlyPostTax: 0 }; // Safety check for negotiation price
+
+            // Recalculate costs for the new price
+            const skodeCost = 1850 + (price * 0.006);
+            const bankFees = 15000;
+            const totalFundingNeededWithoutLoanCosts = price + skodeCost + bankFees - tempState.downPayment;
+
+            let totalLoanAmount = Math.max(0, totalFundingNeededWithoutLoanCosts) + 10000;
+            for (let i = 0; i < 5; i++) {
+                const loanRegCost = 1850 + (totalLoanAmount * 0.0145);
+                totalLoanAmount = Math.max(0, totalFundingNeededWithoutLoanCosts) + loanRegCost;
+            }
+            const calculatedStartCosts = totalLoanAmount - totalFundingNeededWithoutLoanCosts;
+
+            const rkLimit = price * 0.80;
+            const totalCashNeeded = price + calculatedStartCosts - tempState.downPayment;
+            const rkCashAmount = Math.max(0, Math.min(rkLimit, totalCashNeeded));
+            const bankLoanAmount = Math.max(0, totalCashNeeded - rkCashAmount);
+
+            const rkPrincipalDebt = rkCashAmount / (tempState.rkKurs / 100);
+            
+            // Calculate RK payment
+            const rkAnnualRatePct = tempState.rkRate + (tempState.loanType === 'fixed' ? DEFAULTS.rkBidragFixed : DEFAULTS.rkBidragVar);
+            const rkMonthlyRate = rkAnnualRatePct / 100 / 12;
+            let rkMonthlyPreTax = 0;
+            let rkMonthlyInterest = 0;
+            if (rkPrincipalDebt > 0) {
+                rkMonthlyInterest = rkPrincipalDebt * rkMonthlyRate;
+                rkMonthlyPreTax = calculateAnnuityPayment(rkPrincipalDebt, rkAnnualRatePct, 30);
+            }
+            const rkMonthlyPostTax = rkMonthlyPreTax - (rkMonthlyInterest * TAX_DEDUCTION_RATE);
+
+            // Calculate Bank payment
+            const bankAnnualRatePct = tempState.bankRate;
+            let bankMonthlyPreTax = 0;
+            let bankMonthlyInterest = 0;
+            if (bankLoanAmount > 0) {
+                bankMonthlyInterest = bankLoanAmount * (bankAnnualRatePct / 100 / 12);
+                bankMonthlyPreTax = calculateAnnuityPayment(bankLoanAmount, bankAnnualRatePct, tempState.bankTerm);
+            }
+            const bankMonthlyPostTax = bankMonthlyPreTax - (bankMonthlyInterest * TAX_DEDUCTION_RATE);
+
+            return { totalMonthlyPostTax: rkMonthlyPostTax + bankMonthlyPostTax };
+        }
+        
+        // --- Main Render Function ---
+        function calculateAndRender() {
+            try {
+                // 1. Render static/interactive parts (Sliders, Header)
+                renderHeader();
+                renderControls();
+
+                // 2. Perform calculations
+                const calculationResults = calculate();
+
+                // 3. Render dynamic results
+                renderResults(calculationResults);
+                renderPaymentPlan(calculationResults);
+            } catch (error) {
+                console.error("Calculation or rendering error:", error);
+                // Optionally display a user-friendly error message in the UI
+                document.getElementById('results-column').innerHTML = `<div class="p-6 bg-red-100 text-red-700 rounded-xl">Error during calculation. Please check your input values. Details: ${error.message}</div>`;
+            }
+        }
+
+        // --- Initialization ---
+        window.onload = function() {
+            // Set initial state values from defaults to ensure inputs are synchronized
+            state.rkRate = DEFAULTS.rkRateVar;
+            state.rkKurs = DEFAULTS.rkKursVar;
+            state.rkBidrag = DEFAULTS.rkBidragVar;
+            
+            // Final render pass
+            calculateAndRender();
+        };
+    </script>
+</body>
+</html>
